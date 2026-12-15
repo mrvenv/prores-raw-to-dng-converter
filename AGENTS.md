@@ -185,7 +185,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `VERSION`            | Version of the next release, the only place it is set (`CONTRIBUTING.md`)                         |
 | `LICENSE`            | GPL 3.0 for rawconv; shipped in every release archive. Bundled ffmpeg is LGPL 2.1, Fyne BSD 3-Clause |
 | `FyneApp.toml`, `Icon.png` | App name, ID and icon for `fyne package`                                                      |
-| `scripts/`           | `build-ffmpeg.sh` (static LGPL ffmpeg from pinned source), `package.sh` (release archive)           |
+| `scripts/`           | `build-ffmpeg.sh` (static LGPL ffmpeg from pinned source), `package.sh` (release archive), `code-changed.sh` (is there anything to release)           |
 | `.github/workflows/` | `ci.yml` (gofmt, vet, race tests on PRs), `release.yml` (release on `main`, beta on `dev`)          |
 | `.github/ISSUE_TEMPLATE/` | Issue forms: bug report, camera report                                                        |
 | `bin/`, `dist/`, `samples/`, `third_party/` | Build output, release archives, sample clips, bundled ffmpeg: git-ignored, never committed |

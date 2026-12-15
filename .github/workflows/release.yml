@@ -1,6 +1,7 @@
 # Builds rawconv for every platform and publishes a GitHub release:
 #   push to main -> release v<VERSION>
 #   push to dev  -> pre-release v<VERSION>-beta.<run number>
+# When only docs changed since the last release, nothing is built or published.
 # The version comes only from the VERSION file; see CONTRIBUTING.md, "Releasing".
 name: Release
 
@@ -25,11 +26,37 @@ env:
   DIST_DIR: dist
 
 jobs:
+  changes:
+    name: Look for code changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.compare.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the comparison needs the history and the tags
+
+      - name: Compare with the last release
+        id: compare
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          code="$(scripts/code-changed.sh "$BRANCH")"
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+          if [[ "$code" == "false" ]]; then
+            echo "::notice::Only docs changed since the last release: nothing to build"
+          fi
+
+  # The jobs below depend on this condition: a skipped job skips its dependants.
   check:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/ci.yml
 
   version:
     name: Resolve version
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.resolve.outputs.version }}

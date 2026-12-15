@@ -173,6 +173,11 @@ describe the setup once the triggers are back on.
 Work lands in `dev` and is published as betas; merging `dev` into `main`
 publishes the release.
 
+The Release workflow first compares the code with the last release
+(`scripts/code-changed.sh`). If only docs, the website or issue forms changed, it
+stops there: no tests, no build, no new version. `main` is compared with the last
+stable release, `dev` with the last release or beta.
+
 ### Version
 
 The version lives in one place: the `VERSION` file at the repository root, a
@@ -247,6 +252,7 @@ and `mingw-w64-x86_64-gcc` installed.
 | `internal/version` | The variable the version is linked into |
 | `FyneApp.toml`, `Icon.png` | App name, ID and icon for `fyne package` |
 | `scripts/build-ffmpeg.sh` | Builds the bundled ffmpeg |
+| `scripts/code-changed.sh` | Tells whether there is anything new to release |
 | `scripts/package.sh` | Builds the archive for the current platform |
 | `.github/workflows/ci.yml` | gofmt, vet, `go test -race` on PRs and before every release |
 | `.github/workflows/release.yml` | Version, build matrix, GitHub release |
