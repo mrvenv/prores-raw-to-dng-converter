@@ -1,8 +1,11 @@
 # Installation
 
-Download the archive for your system from the
-[Releases page](https://github.com/mrvenv/prores-raw-to-dng-converter/releases).
-Everything is inside, ffmpeg included. Versions marked *Pre-release* are betas.
+## Download
+
+1. Open the [Releases page](https://github.com/mrvenv/prores-raw-to-dng-converter/releases).
+   The newest version is at the top; versions marked *Pre-release* are betas.
+2. Under **Assets**, click the archive for your system. If the list is folded,
+   click **Assets** to open it.
 
 | System | Archive |
 | --- | --- |
@@ -10,6 +13,13 @@ Everything is inside, ffmpeg included. Versions marked *Pre-release* are betas.
 | macOS 12 or later, Intel | `rawconv-<version>-macos-amd64.zip` |
 | Windows 10 or 11, 64-bit | `rawconv-<version>-windows-amd64.zip` |
 | Linux, 64-bit | `rawconv-<version>-linux-amd64.tar.xz` |
+
+Ignore the **Source code** files and the green **Code** button: they hold the
+program's source, not the app. ffmpeg is already inside the archive, so there is
+nothing else to install.
+
+**Which Mac do I have?** Open the Apple menu → **About This Mac**. If it says
+*Chip: Apple M…*, take `arm64`; if it says *Processor: Intel*, take `amd64`.
 
 The app is not signed, so macOS and Windows warn you the first time you open
 it. The steps below get you past that once.

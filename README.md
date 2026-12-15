@@ -10,7 +10,7 @@ Free and open source, for macOS, Windows and Linux.
 [![Release](https://img.shields.io/github/v/release/mrvenv/prores-raw-to-dng-converter?include_prereleases&label=release)](https://github.com/mrvenv/prores-raw-to-dng-converter/releases)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
 
-[**Download**](https://github.com/mrvenv/prores-raw-to-dng-converter/releases) ·
+[**Download**](#download) ·
 [Install](docs/INSTALLATION.md) ·
 [Use](docs/USAGE.md) ·
 [Compression](docs/COMPRESSION.md) ·
@@ -38,12 +38,27 @@ Resolve's Camera Raw panel.
   the rest there is an exposure menu.
 - **Scriptable.** `rawconv-cli` does the same job from a terminal.
 
+## Download
+
+Open the **[Releases page](https://github.com/mrvenv/prores-raw-to-dng-converter/releases)**,
+find the newest version at the top and, under **Assets**, click the file for your
+system:
+
+| Your computer | File ending in |
+| --- | --- |
+| Mac with Apple silicon (M1 or newer) | `macos-arm64.zip` |
+| Mac with an Intel processor | `macos-amd64.zip` |
+| Windows 10 or 11 | `windows-amd64.zip` |
+| Linux | `linux-amd64.tar.xz` |
+
+Not the green **Code** button or the **Source code** files: those hold the
+program's source, not the app.
+
 ## Quick start
 
-1. **Download** the archive for your system from
-   [Releases](https://github.com/mrvenv/prores-raw-to-dng-converter/releases)
-   and unzip it. The app is not signed, so the first launch takes
-   [one extra step](docs/INSTALLATION.md).
+1. **Install.** Unzip the file. The app is not signed, so the first launch takes
+   one extra step on [macOS](docs/INSTALLATION.md#macos) and
+   [Windows](docs/INSTALLATION.md#windows).
 2. **Convert.** Drop clips onto the window, choose an output folder and press
    **Convert**.
 3. **Open in Resolve.** In the Media page, go to the output folder and add the
@@ -91,9 +106,19 @@ model has to be checked on real clips.
 
 </details>
 
-**Have one of these?** [Send a camera report](https://github.com/mrvenv/prores-raw-to-dng-converter/issues/new/choose)
-with a link to a short clip, or tell us how far off the result looks. That is how a
-camera becomes checked.
+### Sample clips wanted
+
+I do not own all of these cameras, so I need your clips to support them. If you
+shoot ProRes RAW on a camera that is not checked yet, please
+[open a camera report](https://github.com/mrvenv/prores-raw-to-dng-converter/issues/new/choose)
+with a link to a sample:
+
+- one or two seconds is enough, straight from the camera or recorder, not
+  re-exported;
+- an ordinary, normally exposed scene works best;
+- issues are public, so only share footage anyone may see.
+
+No clip to share? A note on how the result looks in Resolve helps too.
 
 ## Contributing
 
