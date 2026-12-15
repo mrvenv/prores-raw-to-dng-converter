@@ -5,8 +5,8 @@ package dng
 // the footage: noisier clips store more.
 const (
 	uncompressedBytesPerSensel = bytesPerSample
-	losslessBytesPerSensel     = 1.04
-	twelveBitBytesPerSensel    = 0.8
+	losslessBytesPerSensel     = 1.08
+	twelveBitBytesPerSensel    = 0.84
 	// rawBytesPerSensel is uncompressed 12-bit raw, the size ratios are
 	// quoted against.
 	rawBytesPerSensel = 1.5

@@ -3,7 +3,7 @@
 Thank you for helping. You do not need to write code: a short ProRes RAW clip
 from a [camera that is not checked yet](README.md#cameras), or a bug report with
 the app's log, is just as useful. Send either through
-[Issues](https://github.com/mrvenv/prores-raw-to-dng-converter/issues).
+[Issues](https://github.com/mrvenv/prores-raw-to-dng-converter/issues/new/choose).
 
 The rest of this file is for working on the code. The coding rules are in
 [AGENTS.md](AGENTS.md) and apply to people and coding agents alike.
@@ -71,6 +71,7 @@ Open the pull request against `dev`. Before that:
 | `internal/timecode` | SMPTE timecode and its DNG BCD encoding |
 | `internal/ffmpeg` | Finding ffmpeg/ffprobe, probing clips and running the streams a conversion reads |
 | `internal/version` | The version linked in at build time |
+| `.github/ISSUE_TEMPLATE` | Forms for bug and camera reports |
 
 ## How a conversion works
 

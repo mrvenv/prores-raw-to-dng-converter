@@ -88,8 +88,8 @@ model has to be checked on real clips.
 
 </details>
 
-**Have one of these?** [Open an issue](https://github.com/mrvenv/prores-raw-to-dng-converter/issues)
-with a short clip, or tell us how far off the result looks. That is how a
+**Have one of these?** [Send a camera report](https://github.com/mrvenv/prores-raw-to-dng-converter/issues/new/choose)
+with a link to a short clip, or tell us how far off the result looks. That is how a
 camera becomes checked.
 
 ## Contributing

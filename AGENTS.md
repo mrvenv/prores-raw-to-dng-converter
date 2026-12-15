@@ -186,6 +186,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `FyneApp.toml`, `Icon.png` | App name, ID and icon for `fyne package`                                                      |
 | `scripts/`           | `build-ffmpeg.sh` (static LGPL ffmpeg from pinned source), `package.sh` (release archive)           |
 | `.github/workflows/` | `ci.yml` (gofmt, vet, race tests on PRs), `release.yml` (release on `main`, beta on `dev`)          |
+| `.github/ISSUE_TEMPLATE/` | Issue forms: bug report, camera report                                                        |
 | `bin/`, `dist/`, `samples/`, `third_party/` | Build output, release archives, sample clips, bundled ffmpeg: git-ignored, never committed |
 | `internal/convert/`  | The pipeline: probe, ffmpeg streams, parallel DNG writes, audio; `color.go` builds colour matrices; `meta.go` reads camera/recorder/ISO/shutter/aperture/date from QuickTime tags (camera and external recorder kept apart) and writes `metadata.json` with every source tag |
 | `internal/prr/`      | ProRes RAW frame header (`prrf` packet) parser and packet reader                                    |

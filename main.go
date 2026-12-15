@@ -18,6 +18,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/storage"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"rawconv/internal/convert"
@@ -88,6 +89,18 @@ func compressionLabels() []string {
 		labels[i] = c.Label()
 	}
 	return labels
+}
+
+// widestLabel is the label that takes the most room as regular text.
+func widestLabel(labels []string) string {
+	widest := ""
+	var width float32
+	for _, l := range labels {
+		if w := fyne.MeasureText(l, theme.TextSize(), fyne.TextStyle{}).Width; w > width {
+			widest, width = l, w
+		}
+	}
+	return widest
 }
 
 // compressionByLabel maps a select label back to its mode; unknown labels
@@ -212,6 +225,9 @@ func (u *ui) build() {
 		u.app.Preferences().SetString(prefCompression, compressionByLabel(label).String())
 		u.updateEstimate()
 	})
+	// A Select is only as wide as its placeholder and cuts longer options
+	// off. The placeholder itself never shows: a mode is always selected.
+	u.compression.PlaceHolder = widestLabel(u.compression.Options)
 	saved, err := dng.ParseCompression(u.app.Preferences().StringWithFallback(prefCompression, dng.LosslessJPEG12.String()))
 	if err != nil {
 		saved = dng.LosslessJPEG12 // stale or hand-edited preference

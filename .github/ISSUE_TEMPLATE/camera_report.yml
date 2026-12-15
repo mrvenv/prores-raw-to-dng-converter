@@ -1,0 +1,57 @@
+name: Camera report
+description: Tell us how clips from your camera look in DaVinci Resolve
+title: "Camera: "
+body:
+  - type: markdown
+    attributes:
+      value: Thank you! Reports like this are how a camera becomes checked.
+  - type: input
+    id: camera
+    attributes:
+      label: Camera
+      placeholder: Nikon Z8
+    validations:
+      required: true
+  - type: input
+    id: recorder
+    attributes:
+      label: External recorder
+      description: Leave empty if the camera recorded ProRes RAW itself.
+      placeholder: Atomos Ninja V
+  - type: dropdown
+    id: exposure
+    attributes:
+      label: Exposure in Resolve, compared with the source clip
+      options:
+        - Matches
+        - Too bright
+        - Too dark
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: colour
+    attributes:
+      label: Colour in Resolve, compared with the source clip
+      options:
+        - Matches
+        - Different
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: How far off is it, for example in stops? Screenshots help.
+  - type: input
+    id: clip
+    attributes:
+      label: Link to a short clip
+      description: One or two seconds is enough. Clips are usually too large to attach, so share a download link. Issues are public, so only share footage anyone may see.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Paste the text from the box at the bottom of the app window.
+      render: text
