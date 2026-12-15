@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"rawconv/internal/disk"
 	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
 	"rawconv/internal/prr"
@@ -76,16 +77,22 @@ type Options struct {
 	// cameras without a checked exposure (KnownExposure); see
 	// MaxExposureOffset.
 	ExposureOffset float64
-	Progress       func(done, total int)
-	Log            func(string)
+	// Force converts again even when the same conversion is already
+	// finished (FinishedFrames); without it the clip is skipped.
+	Force    bool
+	Progress func(done, total int)
+	Log      func(string)
 }
 
 // Result summarises a finished conversion.
 type Result struct {
 	OutDir string
 	Frames int
-	Color  ColorInfo
-	Header prr.Header
+	// Skipped: the output was already there, nothing was converted and
+	// Color and Header are empty.
+	Skipped bool
+	Color   ColorInfo
+	Header  prr.Header
 }
 
 type job struct {
@@ -126,8 +133,8 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 	if err != nil {
 		return res, err
 	}
-	if probe.Codec != ffmpeg.ProResRAWCodec {
-		return res, fmt.Errorf("%s: codec is %q, not ProRes RAW", filepath.Base(input), probe.Codec)
+	if err := checkCodec(input, probe); err != nil {
+		return res, err
 	}
 	total := probe.Frames
 	if opt.MaxFrames > 0 && (total == 0 || opt.MaxFrames < total) {
@@ -136,12 +143,18 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 
 	base := OutputName(input, opt.Compression)
 	outDir := filepath.Join(opt.OutDir, base)
+	if !opt.Force {
+		if n := FinishedFrames(input, probe, opt); n > 0 {
+			opt.logf("%s: already converted with these settings, skipped", filepath.Base(input))
+			return Result{OutDir: outDir, Frames: n, Skipped: true}, nil
+		}
+	}
 	if err := os.MkdirAll(outDir, outDirPerm); err != nil {
 		return res, fmt.Errorf("create output folder: %w", err)
 	}
 	res.OutDir = outDir
 	camera := cameraInfoFromProbe(probe)
-	if err := writeMetadata(outDir, input, probe); err != nil {
+	if err := writeMetadata(outDir, input, probe, nil); err != nil {
 		return res, fmt.Errorf("write metadata: %w", err)
 	}
 	opt.logf("%s", camera.Summary())
@@ -159,6 +172,7 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 		filepath.Base(input), probe.Width, probe.Height, probe.FPS(), probe.Frames, probe.TimeCode, probe.HasAudio)
 	if size := EstimateSize(probe, opt.Compression, opt.MaxFrames); size > 0 {
 		opt.logf("estimated size: ≈ %s", FormatSize(size))
+		opt.warnIfFull(size)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -310,7 +324,22 @@ readLoop:
 			return res, err
 		}
 	}
+	if err := recordFinished(outDir, input, probe, opt, res.Frames); err != nil {
+		return res, fmt.Errorf("write metadata: %w", err)
+	}
 	return res, nil
+}
+
+// warnIfFull logs a warning when the output disk has less room than size.
+func (o Options) warnIfFull(size int64) {
+	free, err := disk.Free(o.OutDir)
+	if err != nil {
+		o.logf("warning: %v", err) // the conversion may still fit
+		return
+	}
+	if size > free {
+		o.logf("warning: the output disk has only %s free", FormatSize(free))
+	}
 }
 
 // wavExt names the audio file next to the frames.

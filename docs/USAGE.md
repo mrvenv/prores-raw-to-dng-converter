@@ -22,8 +22,29 @@ installed yet, start with [Installation](INSTALLATION.md).
 6. **Press Convert.** Each clip has its own progress bar; the one below the
    estimate covers the whole list.
 
+If the output disk looks too small for the list, the app asks before it starts.
+When the list is finished, you get a system notification; **Open** next to the
+output folder shows the result.
+
 **Cancel** stops the conversion and leaves the frames already written on disk.
 The app remembers the output folder and compression for next time.
+
+## Preview
+
+**Preview** next to a clip shows its first frame before you convert anything. On
+the left of the line is the original, on the right what the chosen compression
+leaves of it, with the size of one frame.
+
+- **Drag the line** to compare the two sides.
+- **Zoom to 100% or 200%** to judge detail and grain, and drag the picture to
+  move around.
+- **Compression** and **Exposure** are the same menus as in the main window: what
+  you choose here is used when you convert.
+
+The Resolve only modes take a few seconds to calculate. Colours are close to the
+result but not a match for DaVinci Resolve, which treats some cameras its own way.
+A GH7 clip, for example, opens there flat and grey. So check a camera new to you
+in Resolve on one short clip.
 
 ## Exposure
 
@@ -32,7 +53,8 @@ camera: some models need a fixed correction to look right in Resolve, and the ap
 adds it. Cameras it does not know get the standard setting.
 
 If clips from an unknown camera open too bright or too dark, choose a correction
-in the **Exposure** menu and convert again. It is in stops: +1 is twice as bright.
+in the **Exposure** menu and convert again. [Preview](#preview) shows the change at
+once. It is in stops: +1 is twice as bright.
 The raw data stays the same; only the brightness the clip opens with changes, so
 you can still adjust it in Resolve.
 
@@ -54,15 +76,19 @@ Movies/CinemaDNG/
     └── metadata.json                 tags from the source clip
 ```
 
-`metadata.json` is for reference; you do not need it to edit.
+`metadata.json` is for reference and tells the app the clip is finished; you do not
+need it to edit.
 
 ## Convert again
 
-**Convert** always converts the whole list, finished clips included.
+**Convert** skips clips that are already finished with the same settings, so after
+**Cancel** or a crash just press it again. A clip that stopped halfway starts over.
 
 - **Another compression** makes a new folder, so you can compare versions side
   by side.
-- **The same compression** overwrites the frames in the existing folder.
+- **Another exposure, audio setting or app version** converts the clip again and
+  overwrites the frames in the existing folder.
+- **To redo a finished clip**, delete its folder.
 
 ## Opening in DaVinci Resolve
 
@@ -100,6 +126,8 @@ camera it was.
 | `warning: 8:1 would posterise this clip; stopping at its noise floor, about 5.2:1` | The app stopped at a lower ratio to avoid banding. The **Resolve only** modes go smaller, with softer detail. |
 | `warning: the clip has no white balance; using auto white balance` | White balance was estimated from the first frame. Check **Color Temp** and **Tint** in Resolve. |
 | `warning: the clip has no exposure gain; using auto exposure` | Exposure was estimated from the first frame. Check **Exposure** in Resolve. |
+| `<clip>: already converted with these settings, skipped` | See [Convert again](#convert-again). |
+| `warning: the output disk has only … free` | The clip may not fit. Free some space or choose a smaller compression. |
 | `ERROR <clip>: …` | This clip failed; the others still convert. Often the clip is not ProRes RAW, or the disk is full. |
 | `skip <path>: …` | This file or folder could not be read. |
 

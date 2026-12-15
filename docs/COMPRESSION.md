@@ -5,7 +5,8 @@ CinemaDNG.
 
 **Resolve only modes look visibly softer.** In Resolve, the difference from the
 ordinary modes can be easy to see in fine detail and grain. Use them when small
-files matter more than detail, and try one on your own clip first.
+files matter more than detail, and compare them on your own clip first in the
+app's [Preview](USAGE.md#preview).
 
 ## All modes
 

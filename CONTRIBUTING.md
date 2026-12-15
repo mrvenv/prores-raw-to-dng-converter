@@ -60,12 +60,14 @@ Open the pull request against `dev`. Before that:
 | Path | What it is |
 | --- | --- |
 | `main.go` | Desktop app (Fyne): clip list, drag and drop, output folder, progress, log |
+| `preview.go` | The preview window: first frame, split between original and compressed, zoom |
 | `support.go`, `assets/` | The app's support strip and its animated logo |
 | `cmd/rawconv-cli` | Command-line converter |
 | `cmd/prrinfo` | Debug tool: ProRes RAW frame headers and the DNG colour tags derived from them |
-| `internal/convert` | The pipeline; `color.go` colour matrices and exposure, `exposure.go` exposure offsets per camera, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json` |
+| `internal/convert` | The pipeline; `color.go` colour matrices and exposure, `exposure.go` exposure offsets per camera, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json`, `finished.go` skipping finished clips, `preview.go` and `render.go` the preview |
 | `internal/prr` | ProRes RAW frame header (`prrf` packet) parser |
-| `internal/dng` | CinemaDNG writer; `tiles.go` lossless and curve modes, `dct.go` the Resolve modes |
+| `internal/dng` | CinemaDNG writer; `tiles.go` lossless and curve modes, `dct.go` the Resolve modes, `restore.go` a frame as a reader gets it back |
+| `internal/disk` | Free space of a folder's disk |
 | `internal/ljpeg` | Lossless JPEG (T.81 SOF3) codec |
 | `internal/dctjpeg` | 12-bit DCT JPEG (T.81 SOF1) codec |
 | `internal/jpegbits` | What both JPEG codecs share: markers, Huffman tables, bit I/O |
@@ -112,6 +114,22 @@ stops of their typical `BaselineExposure`. A header's own values always win;
 the log warns when auto was used. On the GH7 and Sony samples auto exposure
 lands within 0.25 stops of the header's, auto white balance within 0.3 stops
 (grey world drifts when one colour fills the frame).
+
+A finished conversion is recorded last, as `conversion` in `metadata.json`: source
+size and date, settings, rawconv version, frame count. `FinishedFrames` skips a
+clip when that record matches and every file is there. The version is part of it,
+so a release that changes the output converts again; `go run` builds all count as
+`dev`, so use `-force` while working on the pipeline.
+
+## Preview
+
+`LoadPreview` reads the first frame, the one ratio modes are calibrated on.
+`Preview.Restore` compresses it exactly as a conversion would and `dng.Restore`
+undoes it, so the picture shows the real loss. `Preview.Render` draws only the
+visible part: averaged CFA quads when zoomed out, bilinear demosaicing at 100% and
+more, then the header's matrix, white balance and `log2(gain)` to sRGB. On the GH7
+and Sony samples it looks like Apple's own thumbnail. The per-camera exposure
+offset is left out, because it only makes up for what Resolve adds.
 
 ## Compression internals
 

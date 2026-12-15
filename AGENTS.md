@@ -176,10 +176,11 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | Path                 | What it is                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | `main.go`            | Desktop app: clip list, drag and drop, output folder, progress, log                                 |
+| `preview.go`         | Preview window: first frame, original against the chosen compression, zoom; its menus mirror the main window's |
 | `support.go`, `assets/` | The app's support strip: donation link and its animated logo                                   |
 | `docs/index.html`, `docs/_config.yml`, `docs/_layouts/`, `docs/site/` | GitHub Pages site: landing page, and the layout that shows `docs/*.md` (`CONTRIBUTING.md`, "Website") |
 | `docs/images/`       | Screenshots the docs show; `app.png` is retaken when the window changes                             |
-| `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-version`)                |
+| `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-force`, `-version`)                |
 | `cmd/prrinfo/`       | Debug tool: prints `prrf` frame headers and the derived DNG colour tags; needs no ffmpeg            |
 | `Makefile`           | `build`, `test`, `ffmpeg` (bundled ffmpeg), `dist` (release archive for this platform), `clean`     |
 | `VERSION`            | Version of the next release, the only place it is set (`CONTRIBUTING.md`)                         |
@@ -189,9 +190,10 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `.github/workflows/` | `ci.yml` (gofmt, vet, race tests on PRs), `release.yml` (release on `main`, beta on `dev`)          |
 | `.github/ISSUE_TEMPLATE/` | Issue forms: bug report, camera report                                                        |
 | `bin/`, `dist/`, `samples/`, `third_party/` | Build output, release archives, sample clips, bundled ffmpeg: git-ignored, never committed |
-| `internal/convert/`  | The pipeline: probe, ffmpeg streams, parallel DNG writes, audio; `color.go` builds colour matrices; `exposure.go` holds the exposure offset of each checked camera; `meta.go` reads camera/recorder/ISO/shutter/aperture/date from QuickTime tags (camera and external recorder kept apart) and writes `metadata.json` with every source tag |
+| `internal/convert/`  | The pipeline: probe, ffmpeg streams, parallel DNG writes, audio; `color.go` builds colour matrices; `exposure.go` holds the exposure offset of each checked camera; `meta.go` reads camera/recorder/ISO/shutter/aperture/date from QuickTime tags (camera and external recorder kept apart) and writes `metadata.json` with every source tag; `finished.go` records a finished conversion there and skips it next time; `preview.go`, `render.go` load, compress and draw the first frame for the preview |
 | `internal/prr/`      | ProRes RAW frame header (`prrf` packet) parser and packet reader                                    |
 | `internal/dng/`      | Single-frame CinemaDNG writer (little-endian TIFF, RGGB CFA); `dng.Compression`: uncompressed 16-bit strip, lossless JPEG 16-bit tiles, or a square-root curve (anchored just below black, `LinearizationTable`) in lossless JPEG tiles: 12-bit, or 3:1/5:1/8:1 with levels picked by `CalibrateLevels` on the first frame, never coarser than twice the clip's measured noise (`noiseFloorLevels`, `tiles.go`); or, DaVinci Resolve only, the 12-bit curve as lossy DCT JPEG tiles, `resolve-3:1` ... `resolve-16:1`, quantisation scaled by `CalibrateQuant` (`dct.go` documents the tile layout and why it is off-spec) |
+| `internal/disk/`     | Free space of a folder's disk                                                                       |
 | `internal/ljpeg/`    | Lossless JPEG (T.81 SOF3) encoder, and a decoder used to verify output in tests                     |
 | `internal/dctjpeg/`  | 12-bit DCT JPEG (T.81 SOF1) encoder for the Resolve modes, and a decoder used to verify output |
 | `internal/jpegbits/` | What both JPEG codecs share: markers, segments, optimal Huffman tables, entropy-coded bit I/O |

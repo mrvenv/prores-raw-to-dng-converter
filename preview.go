@@ -1,0 +1,335 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"math"
+	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/widget"
+
+	"rawconv/internal/convert"
+	"rawconv/internal/dng"
+)
+
+// Preview window sizes.
+const (
+	previewWidth     = 1000
+	previewHeight    = 660
+	previewMinWidth  = 480
+	previewMinHeight = 270
+	// splitGrab is how near the split a drag has to start to move it
+	// instead of the zoomed picture.
+	splitGrab = 24
+	// splitLine is the width of the line on the split.
+	splitLine = 2
+	// splitStart puts the split in the middle.
+	splitStart = 0.5
+)
+
+// Preview window text.
+const (
+	previewLabel       = "Preview"
+	previewTitleFormat = "Preview: %s"
+	previewLoading     = "Reading the first frame…"
+	previewOriginal    = "Original"
+	previewCalculating = "Calculating…"
+	previewSizeFormat  = "%s, %.1f MB a frame"
+	previewErrorFormat = "cannot preview: %v"
+	previewNote        = "First frame. Colours are close to the result, but DaVinci Resolve may show them differently."
+	zoomLabel          = "Zoom:"
+	bytesPerMB         = 1e6
+	centreOfFrame      = 0.5
+	zoomFitLabel       = "Fit"
+	zoomOneToOneLabel  = "100%"
+	zoomTwoTimesLabel  = "200%"
+	zoomTwoTimes       = 2
+	zoomOneToOne       = 1
+	zoomFit            = 0 // convert.View's "whole frame"
+)
+
+// previewZooms are the zooms the preview offers, in its order.
+var previewZooms = []struct {
+	label string
+	zoom  float64
+}{{zoomFitLabel, zoomFit}, {zoomOneToOneLabel, zoomOneToOne}, {zoomTwoTimesLabel, zoomTwoTimes}}
+
+// previewWindow compares a clip's first frame with what the chosen
+// compression leaves of it. Its menus are the main window's: a choice made
+// in one shows in the other.
+type previewWindow struct {
+	u           *ui
+	win         fyne.Window
+	view        *previewView
+	compression *widget.Select
+	exposure    *widget.Select
+	result      *widget.Label
+	note        *widget.Label
+
+	preview *convert.Preview // nil until loaded
+	cancel  context.CancelFunc
+	// calculated is the compression label last passed to calculate.
+	calculated string
+	// latest numbers the compression requests; a result of an older one is
+	// dropped. calculating lets one run at a time, as each takes every core
+	// and a few hundred megabytes.
+	latest      atomic.Int64
+	calculating sync.Mutex
+	// work counts the running calculations. The window does not wait for
+	// them when it closes: they end by themselves and their result is dropped.
+	work sync.WaitGroup
+}
+
+// openPreview shows the first frame of the clip at path, replacing the
+// preview that is open. Call it on the UI thread.
+func (u *ui) openPreview(path string) {
+	if u.toolErr != nil || u.tools.FFmpeg == "" {
+		return
+	}
+	if u.preview != nil {
+		u.preview.win.Close()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	p := newPreviewWindow(u, path, cancel)
+	u.preview = p
+	p.win.Show()
+	tools := u.tools
+	go func() {
+		preview, err := convert.LoadPreview(ctx, tools, path)
+		fyne.Do(func() {
+			if ctx.Err() == nil { // else the window is closed
+				p.loaded(preview, err)
+			}
+		})
+	}()
+}
+
+func newPreviewWindow(u *ui, path string, cancel context.CancelFunc) *previewWindow {
+	p := &previewWindow{
+		u: u, win: u.app.NewWindow(fmt.Sprintf(previewTitleFormat, filepath.Base(path))),
+		view: newPreviewView(), result: widget.NewLabel(""), note: widget.NewLabel(previewLoading), cancel: cancel,
+	}
+	p.note.Truncation = fyne.TextTruncateEllipsis
+	p.compression = mirrorSelect(u.compression)
+	p.exposure = mirrorSelect(u.exposure)
+	p.exposure.Disable() // until the camera is known
+
+	labels := make([]string, len(previewZooms))
+	for i, z := range previewZooms {
+		labels[i] = z.label
+	}
+	zoom := widget.NewSelect(labels, nil)
+	zoom.SetSelected(zoomFitLabel)
+	zoom.OnChanged = func(label string) {
+		i := slices.Index(labels, label)
+		p.view.setZoom(previewZooms[i].zoom)
+	}
+
+	controls := container.NewHBox(
+		widget.NewLabel(compressionLabel), p.compression,
+		widget.NewLabel(exposureLabel), p.exposure,
+		layout.NewSpacer(), widget.NewLabel(zoomLabel), zoom)
+	captions := container.NewHBox(widget.NewLabel(previewOriginal), layout.NewSpacer(), p.result)
+	p.win.SetContent(container.NewPadded(container.NewBorder(nil, container.NewVBox(captions, controls, p.note), nil, nil, p.view)))
+	p.win.Resize(fyne.NewSize(previewWidth, previewHeight))
+	p.win.SetOnClosed(p.closed)
+	return p
+}
+
+// mirrorSelect is a menu with the options and choice of main that passes
+// its own choice on to it; main's OnChanged calls previewWindow.follow.
+func mirrorSelect(main *widget.Select) *widget.Select {
+	s := widget.NewSelect(main.Options, nil)
+	s.PlaceHolder = main.PlaceHolder
+	s.SetSelected(main.Selected)
+	s.OnChanged = func(label string) {
+		if main.Selected != label { // else the choice came from main
+			main.SetSelected(label)
+		}
+	}
+	return s
+}
+
+func (p *previewWindow) closed() {
+	p.cancel()
+	p.latest.Add(1) // drops a running calculation's result
+	if p.u.preview == p {
+		p.u.preview = nil
+	}
+}
+
+// loaded shows the frame, or why there is none.
+func (p *previewWindow) loaded(preview *convert.Preview, err error) {
+	if err != nil {
+		p.note.SetText(fmt.Sprintf(previewErrorFormat, err))
+		return
+	}
+	p.preview = preview
+	p.note.SetText(previewNote)
+	if preview.KnownExposure() {
+		p.exposure.OnChanged = nil // this camera's setting is not the list's
+		p.exposure.SetSelected(exposureAuto)
+	} else {
+		p.exposure.Enable()
+	}
+	p.view.setPreview(preview)
+	p.follow()
+}
+
+// follow takes over the main window's choices.
+func (p *previewWindow) follow() {
+	if p.compression.Selected != p.u.compression.Selected {
+		p.compression.SetSelected(p.u.compression.Selected)
+	}
+	if p.preview == nil {
+		return // loaded calls it again
+	}
+	if p.calculated != p.compression.Selected {
+		p.calculate()
+	}
+	if p.preview.KnownExposure() {
+		return // the user's exposure does not apply to this camera
+	}
+	if p.exposure.Selected != p.u.exposure.Selected {
+		p.exposure.SetSelected(p.u.exposure.Selected)
+	}
+	p.view.setExposure(exposureByLabel(p.exposure.Selected))
+}
+
+// calculate compresses the loaded frame in the background and shows the
+// result.
+func (p *previewWindow) calculate() {
+	p.calculated = p.compression.Selected
+	request := p.latest.Add(1)
+	preview, compression := p.preview, compressionByLabel(p.compression.Selected)
+	p.view.setRestored(nil)
+	p.result.SetText(previewCalculating)
+	p.work.Add(1)
+	go func() {
+		defer p.work.Done()
+		p.calculating.Lock()
+		defer p.calculating.Unlock()
+		if p.latest.Load() != request {
+			return
+		}
+		restored, err := preview.Restore(compression)
+		fyne.Do(func() {
+			if p.latest.Load() != request {
+				return
+			}
+			if err != nil {
+				p.result.SetText(fmt.Sprintf(previewErrorFormat, err))
+				return
+			}
+			p.result.SetText(fmt.Sprintf(previewSizeFormat, compression.Label(), float64(restored.Size)/bytesPerMB))
+			p.view.setRestored(&restored)
+		})
+	}()
+}
+
+// previewView draws the frame. Dragging moves the split, or, away from it,
+// the zoomed picture.
+type previewView struct {
+	widget.BaseWidget
+	raster  *canvas.Raster
+	preview *convert.Preview
+	view    convert.View
+	// pixelWidth and pixelHeight are the size last drawn, in screen pixels.
+	pixelWidth, pixelHeight int
+	drag                    dragTarget
+}
+
+// dragTarget is what the current drag moves.
+type dragTarget int
+
+const (
+	dragNone dragTarget = iota
+	dragSplit
+	dragPicture
+)
+
+func newPreviewView() *previewView {
+	v := &previewView{view: convert.View{Split: splitStart, CenterX: centreOfFrame, CenterY: centreOfFrame}}
+	v.raster = canvas.NewRaster(v.draw)
+	v.ExtendBaseWidget(v)
+	return v
+}
+
+// CreateRenderer implements fyne.Widget.
+func (v *previewView) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(v.raster)
+}
+
+// MinSize implements fyne.Widget.
+func (v *previewView) MinSize() fyne.Size { return fyne.NewSize(previewMinWidth, previewMinHeight) }
+
+func (v *previewView) draw(w, h int) image.Image {
+	v.pixelWidth, v.pixelHeight = w, h
+	if v.preview == nil {
+		return image.NewRGBA(image.Rect(0, 0, w, h))
+	}
+	img := v.preview.Render(w, h, v.view)
+	split := int(v.view.Split * float64(w))
+	line := image.Rect(split-splitLine/2, 0, split+splitLine/2, h).Intersect(img.Rect)
+	for y := line.Min.Y; y < line.Max.Y; y++ {
+		row := img.Pix[img.PixOffset(line.Min.X, y):img.PixOffset(line.Max.X, y)]
+		for i := range row {
+			row[i] = math.MaxUint8 // white
+		}
+	}
+	return img
+}
+
+// Dragged implements fyne.Draggable.
+func (v *previewView) Dragged(e *fyne.DragEvent) {
+	width := v.Size().Width
+	if v.preview == nil || width <= 0 {
+		return
+	}
+	if v.drag == dragNone {
+		start := e.Position.X - e.Dragged.DX
+		nearSplit := math.Abs(float64(start)-v.view.Split*float64(width)) <= splitGrab
+		v.drag = dragPicture
+		if nearSplit || v.view.Zoom == zoomFit {
+			v.drag = dragSplit
+		}
+	}
+	if v.drag == dragSplit {
+		v.view.Split = float64(min(max(e.Position.X/width, 0), 1))
+	} else {
+		scale := float64(v.pixelWidth) / float64(width)
+		v.view = v.preview.Pan(v.view, v.pixelWidth, v.pixelHeight, float64(e.Dragged.DX)*scale, float64(e.Dragged.DY)*scale)
+	}
+	v.raster.Refresh()
+}
+
+// DragEnd implements fyne.Draggable.
+func (v *previewView) DragEnd() { v.drag = dragNone }
+
+func (v *previewView) setPreview(p *convert.Preview) {
+	v.preview = p
+	v.raster.Refresh()
+}
+
+func (v *previewView) setRestored(r *dng.Restored) {
+	v.view.Restored = r
+	v.raster.Refresh()
+}
+
+func (v *previewView) setExposure(stops float64) {
+	v.view.ExposureOffset = stops
+	v.raster.Refresh()
+}
+
+func (v *previewView) setZoom(zoom float64) {
+	v.view.Zoom = zoom
+	v.raster.Refresh()
+}

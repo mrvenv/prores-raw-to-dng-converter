@@ -1,0 +1,147 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"io"
+	"math"
+	"strings"
+	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+
+	"rawconv/internal/convert"
+	"rawconv/internal/dng"
+	"rawconv/internal/ffmpeg"
+)
+
+const testFrameSide = 64
+
+// oneFrameSource is a clip of one even frame, from the given camera.
+type oneFrameSource struct{ maker, model string }
+
+type byteStream struct{ io.Reader }
+
+func (byteStream) Wait() error { return nil }
+
+func (s oneFrameSource) ProbeFile(context.Context, string) (ffmpeg.Probe, error) {
+	return ffmpeg.Probe{Codec: ffmpeg.ProResRAWCodec, FormatTags: map[string]string{
+		"com.apple.quicktime.make": s.maker, "com.apple.quicktime.model": s.model,
+	}}, nil
+}
+
+// Packets returns a header laid out as prr.ParseHeader reads it, with an
+// identity colour matrix, white balance 1 and gain 1.
+func (oneFrameSource) Packets(context.Context, string, int) (ffmpeg.Stream, error) {
+	pkt := make([]byte, 96)
+	be := binary.BigEndian
+	be.PutUint32(pkt, uint32(len(pkt)))
+	copy(pkt[4:], "prrf")
+	be.PutUint16(pkt[8:], 88)
+	be.PutUint16(pkt[16:], testFrameSide)
+	be.PutUint16(pkt[18:], testFrameSide)
+	be.PutUint16(pkt[26:], 4096)
+	for _, offset := range []int{28, 32, 36, 52, 68, 72} {
+		be.PutUint32(pkt[offset:], math.Float32bits(1))
+	}
+	return byteStream{bytes.NewReader(pkt)}, nil
+}
+
+func (oneFrameSource) Frames(context.Context, string, int) (ffmpeg.Stream, error) {
+	frame := bytes.Repeat([]byte{0, 4}, testFrameSide*testFrameSide) // 1024, a dark grey
+	return byteStream{bytes.NewReader(frame)}, nil
+}
+
+func (oneFrameSource) ExtractAudio(context.Context, ffmpeg.AudioRequest) error { return nil }
+
+// openTestPreview opens the preview of a clip from the given camera.
+func openTestPreview(t *testing.T, maker, model string) (*ui, *previewWindow) {
+	t.Helper()
+	a := test.NewTempApp(t)
+	u := &ui{app: a, win: a.NewWindow("")}
+	u.build()
+	preview, err := convert.LoadPreview(context.Background(), oneFrameSource{maker, model}, "clip.mov")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.preview = newPreviewWindow(u, "clip.mov", func() {})
+	u.preview.win.Show()
+	u.preview.loaded(preview, nil)
+	u.preview.work.Wait()
+	return u, u.preview
+}
+
+// expectResult waits for the calculation and checks that it shows c. The
+// test driver runs fyne.Do on the calling goroutine, so nothing else may
+// touch the widgets until the calculation ends.
+func expectResult(t *testing.T, p *previewWindow, c dng.Compression) {
+	t.Helper()
+	p.work.Wait()
+	if !strings.HasPrefix(p.result.Text, c.Label()) || p.view.view.Restored == nil {
+		t.Fatalf("the preview shows %q, want %v", p.result.Text, c)
+	}
+}
+
+func TestPreviewFollowsMainWindowAndBack(t *testing.T) {
+	u, p := openTestPreview(t, "Nikon", "Z 9")
+	expectResult(t, p, dng.LosslessJPEG12)
+
+	p.compression.SetSelected(dng.LosslessJPEG.Label())
+	expectResult(t, p, dng.LosslessJPEG)
+	if u.compression.Selected != dng.LosslessJPEG.Label() {
+		t.Errorf("main window still has %q", u.compression.Selected)
+	}
+	u.compression.SetSelected(dng.Uncompressed.Label())
+	expectResult(t, p, dng.Uncompressed)
+
+	if p.exposure.Disabled() {
+		t.Error("exposure is off for an unknown camera")
+	}
+	p.exposure.SetSelected(exposureText(2))
+	if u.exposure.Selected != exposureText(2) || p.view.view.ExposureOffset != 2 {
+		t.Errorf("main window %q, picture %v, want +2", u.exposure.Selected, p.view.view.ExposureOffset)
+	}
+	p.win.Close()
+	if u.preview != nil {
+		t.Error("the closed preview is still kept")
+	}
+}
+
+func TestPreviewOfCheckedCamera(t *testing.T) {
+	u, p := openTestPreview(t, "Panasonic", "DC-GH7")
+	u.exposure.SetSelected(exposureText(2)) // for another clip in the list
+	if !p.exposure.Disabled() || p.exposure.Selected != exposureAuto || p.view.view.ExposureOffset != 0 {
+		t.Errorf("disabled %v, %q, picture %v, want automatic", p.exposure.Disabled(), p.exposure.Selected, p.view.view.ExposureOffset)
+	}
+	if u.exposure.Selected != exposureText(2) {
+		t.Errorf("the preview changed the main window to %q", u.exposure.Selected)
+	}
+}
+
+func TestPreviewDrag(t *testing.T) {
+	_, p := openTestPreview(t, "", "")
+	v := p.view
+	v.Resize(fyne.NewSize(400, 200))
+	v.draw(800, 400)
+	drag := func(x, dx float32) {
+		e := &fyne.DragEvent{Dragged: fyne.NewDelta(dx, 0)}
+		e.Position = fyne.NewPos(x, 100)
+		v.Dragged(e)
+		v.DragEnd()
+	}
+	drag(100, 2)
+	if v.view.Split != 0.25 {
+		t.Errorf("split %v, want 0.25", v.view.Split)
+	}
+	v.setZoom(50) // 800 pixels show 16 of the 64 sensels
+	drag(300, -50)
+	if v.view.Split != 0.25 || v.view.CenterX != 0.53125 {
+		t.Errorf("split %v, centre %v: want the picture moved by 2 sensels", v.view.Split, v.view.CenterX)
+	}
+	drag(125, 25)
+	if v.view.Split != 0.3125 {
+		t.Errorf("split %v, want 0.3125", v.view.Split)
+	}
+}

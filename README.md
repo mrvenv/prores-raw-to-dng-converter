@@ -34,6 +34,10 @@ Resolve's Camera Raw panel.
 - **Nothing lost on the way.** Timecode, frame rate, audio, camera, ISO and
   aperture are kept when the clip has them, and the source's own tags are saved
   in `metadata.json`.
+- **See it before you convert.** Preview compares the original frame with any
+  compression, up to 200%.
+- **Pick up where you left off.** Finished clips are skipped, and the app warns
+  when the disk is too small.
 - **Right exposure, with a manual override.** Checked cameras are recognised; for
   the rest there is an exposure menu.
 - **Scriptable.** `rawconv-cli` does the same job from a terminal.

@@ -310,7 +310,8 @@ type decoder struct {
 
 // Decode decodes 8- or 12-bit sequential Huffman DCT JPEG with 1x1
 // sampling and no restart intervals: what Encode writes, and the same
-// layout from other DNG writers. It exists to verify output.
+// layout from other DNG writers. It shows what a compression changes
+// (dng.Restore) and verifies output in tests.
 func Decode(data []byte) (Image, error) {
 	var d decoder
 	scan, err := jpegbits.Segments(data, d.segment)

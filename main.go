@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,6 +23,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"rawconv/internal/convert"
+	"rawconv/internal/disk"
 	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
 	"rawconv/internal/version"
@@ -51,6 +53,7 @@ const (
 	addFolderLabel    = "Add folder…"
 	clearLabel        = "Clear"
 	chooseLabel       = "Choose…"
+	openLabel         = "Open"
 	outputLabel       = "Output:"
 	audioLabel        = "Extract audio (WAV)"
 	compressionLabel  = "Compression:"
@@ -72,7 +75,14 @@ const (
 	statusError       = "error"
 	clipDoneFormat    = "✓ %s → %s (%d frames in %s, %.1f fps)"
 	clipErrorFormat   = "ERROR %s: %v"
+	statusSkipped     = "already converted"
 	finishedFormat    = "finished: %d of %d clips converted in %s"
+	skippedFormat     = ", %d already done"
+	notifyTitle       = "Conversion finished"
+	notifyFormat      = "%d of %d clips ready"
+	noFolderFormat    = "%s does not exist yet. It is created by the first conversion."
+	spaceTitle        = "Not enough space"
+	spaceFormat       = "The clips need about %s, but the output disk has only %s free.\n\nConvert anyway?"
 	estimateFormat    = "Total ≈ %s for %d %s"
 	unmeasuredFormat  = " (+%d not measured yet)"
 	clipWord          = "clip"
@@ -194,6 +204,8 @@ type ui struct {
 
 	tools   ffmpeg.Tools
 	toolErr error
+	// preview is the open preview window, or nil.
+	preview *previewWindow
 	stop    context.CancelFunc
 }
 
@@ -215,9 +227,8 @@ func (u *ui) build() {
 		func() fyne.CanvasObject {
 			name := widget.NewLabel(placeholderName)
 			name.Truncation = fyne.TextTruncateEllipsis
-			st := widget.NewLabel(placeholderStatus)
-			pb := widget.NewProgressBar()
-			return container.NewVBox(container.NewBorder(nil, nil, nil, st, name), pb)
+			status := container.NewHBox(widget.NewLabel(placeholderStatus), widget.NewButton(previewLabel, nil))
+			return container.NewVBox(container.NewBorder(nil, nil, nil, status, name), widget.NewProgressBar())
 		},
 		func(id widget.ListItemID, o fyne.CanvasObject) {
 			u.mu.Lock()
@@ -230,11 +241,13 @@ func (u *ui) build() {
 			box := o.(*fyne.Container)
 			row := box.Objects[0].(*fyne.Container)
 			row.Objects[0].(*widget.Label).SetText(filepath.Base(c.path))
-			row.Objects[1].(*widget.Label).SetText(c.status)
+			status := row.Objects[1].(*fyne.Container)
+			status.Objects[0].(*widget.Label).SetText(c.status)
+			status.Objects[1].(*widget.Button).OnTapped = func() { u.openPreview(c.path) }
 			box.Objects[1].(*widget.ProgressBar).SetValue(c.progress)
 		},
 	)
-	// Rows are status displays only; selecting one does nothing.
+	// A row's button opens its preview; selecting the row does nothing.
 	u.list.OnSelected = func(widget.ListItemID) { u.list.UnselectAll() }
 
 	u.addBtn = widget.NewButton(addClipsLabel, u.addFiles)
@@ -262,12 +275,14 @@ func (u *ui) build() {
 		}
 		d.Show()
 	})
+	open := widget.NewButton(openLabel, u.openOutDir)
 	u.audio = widget.NewCheck(audioLabel, nil)
 	u.audio.SetChecked(true)
 	u.estimate = widget.NewLabel("")
 	u.compression = widget.NewSelect(compressionLabels(), func(label string) {
 		u.app.Preferences().SetString(prefCompression, compressionByLabel(label).String())
 		u.updateEstimate()
+		u.syncPreview()
 	})
 	// A Select is only as wide as its placeholder and cuts longer options
 	// off. The placeholder itself never shows: a mode is always selected.
@@ -278,7 +293,7 @@ func (u *ui) build() {
 	}
 	u.compression.SetSelected(saved.Label())
 
-	u.exposure = widget.NewSelect(exposureLabels(), nil)
+	u.exposure = widget.NewSelect(exposureLabels(), func(string) { u.syncPreview() })
 	u.exposure.PlaceHolder = widestLabel(u.exposure.Options)
 	u.updateExposure()
 
@@ -305,7 +320,7 @@ func (u *ui) build() {
 	u.hint.Alignment = fyne.TextAlignCenter
 	listArea := container.NewStack(container.NewCenter(u.hint), u.list)
 	bottom := container.NewVBox(
-		container.NewBorder(nil, nil, widget.NewLabel(outputLabel), browse, u.outDir),
+		container.NewBorder(nil, nil, widget.NewLabel(outputLabel), container.NewHBox(browse, open), u.outDir),
 		container.NewHBox(u.audio, widget.NewLabel(compressionLabel), u.compression, layout.NewSpacer(), u.cancel, u.start),
 		container.NewHBox(widget.NewLabel(exposureLabel), u.exposure, u.estimate),
 		u.total,
@@ -339,6 +354,43 @@ func (u *ui) updateExposure() {
 	}
 	u.exposure.SetSelected(exposureAuto)
 	u.exposure.Disable()
+}
+
+// syncPreview passes the menus' choices on to the open preview.
+func (u *ui) syncPreview() {
+	if u.preview != nil {
+		u.preview.follow()
+	}
+}
+
+// openOutDir shows the output folder in the system's file manager.
+func (u *ui) openOutDir() {
+	dir := strings.TrimSpace(u.outDir.Text)
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		dialog.ShowInformation(noOutputTitle, fmt.Sprintf(noFolderFormat, dir), u.win)
+		return
+	}
+	link, err := fileURL(dir)
+	if err == nil {
+		err = u.app.OpenURL(link)
+	}
+	if err != nil {
+		u.logf("open %s: %v", dir, err)
+	}
+}
+
+// fileURL is the file:// address of path. A Windows path starts with a
+// drive letter, which needs a slash before it.
+func fileURL(path string) (*url.URL, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	slashed := filepath.ToSlash(abs)
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed
+	}
+	return &url.URL{Scheme: "file", Path: slashed}, nil
 }
 
 // refreshList redraws the clip list after clips were added or removed,
@@ -552,85 +604,142 @@ func (u *ui) setBusy(busy bool) {
 	u.cancel.Disable()
 }
 
+// run converts the whole list, after asking when the disk looks too small.
+// Clips already converted with the same settings are skipped by Convert; to
+// redo one, its output folder is deleted, so the app has no setting for
+// Options.Force.
 func (u *ui) run() {
 	out := strings.TrimSpace(u.outDir.Text)
 	if out == "" {
 		dialog.ShowInformation(noOutputTitle, noOutputMessage, u.win)
 		return
 	}
-	// Every click converts the whole list, finished clips included, so a
-	// clip can be converted again with other settings.
 	u.mu.Lock()
 	queue := slices.Clone(u.clips)
+	u.mu.Unlock()
+	if len(queue) == 0 {
+		return
+	}
+	opt := convert.Options{
+		OutDir: out, Audio: u.audio.Checked, Compression: compressionByLabel(u.compression.Selected),
+		ExposureOffset: exposureByLabel(u.exposure.Selected),
+		Log:            func(s string) { u.logf("%s", s) },
+	}
+	need := u.spaceNeeded(queue, opt)
+	free, err := disk.Free(out)
+	if err != nil {
+		u.logf("%v", err) // not knowing is no reason to refuse
+	}
+	if err != nil || need <= free {
+		u.convertAll(queue, opt)
+		return
+	}
+	message := fmt.Sprintf(spaceFormat, convert.FormatSize(need), convert.FormatSize(free))
+	dialog.ShowConfirm(spaceTitle, message, func(anyway bool) {
+		if anyway {
+			u.convertAll(queue, opt)
+		}
+	}, u.win)
+}
+
+// spaceNeeded is about how much converting queue will write. Clips that
+// are finished or not measured yet are left out.
+func (u *ui) spaceNeeded(queue []*clip, opt convert.Options) int64 {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	var need int64
+	for _, c := range queue {
+		if c.probe != nil && convert.FinishedFrames(c.path, *c.probe, opt) == 0 {
+			need += convert.EstimateSize(*c.probe, opt.Compression, opt.MaxFrames)
+		}
+	}
+	return need
+}
+
+// convertAll converts queue in the background. Call it on the UI thread.
+func (u *ui) convertAll(queue []*clip, opt convert.Options) {
+	u.mu.Lock()
 	for _, c := range queue {
 		c.status, c.progress = statusQueued, 0
 	}
 	u.mu.Unlock()
 	u.list.Refresh()
-	if len(queue) == 0 {
-		return
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	u.stop = cancel
 	u.setBusy(true)
 	u.total.SetValue(0)
-	audio := u.audio.Checked
-	compression := compressionByLabel(u.compression.Selected)
-	exposure := exposureByLabel(u.exposure.Selected)
 
 	go func() {
 		defer cancel()
-		ok := 0
-		runStart := time.Now()
+		converted, skipped := 0, 0
+		start := time.Now()
 		for i, c := range queue {
 			if ctx.Err() != nil {
 				break
 			}
-			u.update(c, statusConverting, 0)
-			start := time.Now()
-			var last time.Time
-			frac := 0.0
-			res, err := convert.Convert(ctx, u.tools, c.path, convert.Options{
-				OutDir: out, Audio: audio, Compression: compression, ExposureOffset: exposure,
-				Log: func(s string) { u.logf("%s", s) },
-				Progress: func(done, total int) {
-					if time.Since(last) < progressRefresh && done != total {
-						return
-					}
-					last = time.Now()
-					if total > 0 {
-						frac = float64(done) / float64(total)
-					}
-					p := convert.Progress{Done: done, Total: total, Elapsed: time.Since(start)}
-					u.update(c, p.String(), frac)
-					overall := (float64(i) + frac) / float64(len(queue))
-					fyne.Do(func() { u.total.SetValue(overall) })
-				},
+			res, err := u.convertClip(ctx, c, opt, func(part float64) {
+				overall := (float64(i) + part) / float64(len(queue))
+				fyne.Do(func() { u.total.SetValue(overall) })
 			})
 			switch {
-			case ctx.Err() != nil:
-				u.update(c, statusCancelled, frac)
-			case err != nil:
-				u.update(c, statusError, frac)
-				u.logf(clipErrorFormat, filepath.Base(c.path), err)
+			case err != nil: // convertClip has shown it
+			case res.Skipped:
+				skipped++
 			default:
-				ok++
-				el := time.Since(start)
-				u.update(c, statusDone, 1)
-				u.logf(clipDoneFormat, filepath.Base(c.path), res.OutDir,
-					res.Frames, convert.FormatDuration(el), float64(res.Frames)/el.Seconds())
+				converted++
 			}
 		}
-		n := len(queue)
 		cancelled := ctx.Err() != nil
 		fyne.Do(func() {
 			u.setBusy(false)
 			if !cancelled {
 				u.total.SetValue(1)
+				u.app.SendNotification(fyne.NewNotification(notifyTitle, fmt.Sprintf(notifyFormat, converted+skipped, len(queue))))
 			}
 		})
-		u.logf(finishedFormat, ok, n, convert.FormatDuration(time.Since(runStart)))
+		summary := fmt.Sprintf(finishedFormat, converted, len(queue), convert.FormatDuration(time.Since(start)))
+		if skipped > 0 {
+			summary += fmt.Sprintf(skippedFormat, skipped)
+		}
+		u.logf("%s", summary)
 	}()
+}
+
+// convertClip converts c, shows its state in the list and reports the part
+// done, 0..1, to progress.
+func (u *ui) convertClip(ctx context.Context, c *clip, opt convert.Options, progress func(float64)) (convert.Result, error) {
+	u.update(c, statusConverting, 0)
+	start := time.Now()
+	var last time.Time
+	part := 0.0
+	opt.Progress = func(done, total int) {
+		if time.Since(last) < progressRefresh && done != total {
+			return
+		}
+		last = time.Now()
+		if total > 0 {
+			part = float64(done) / float64(total)
+		}
+		u.update(c, convert.Progress{Done: done, Total: total, Elapsed: time.Since(start)}.String(), part)
+		progress(part)
+	}
+	res, err := convert.Convert(ctx, u.tools, c.path, opt)
+	switch {
+	case err != nil && ctx.Err() != nil:
+		u.update(c, statusCancelled, part)
+	case err != nil:
+		u.update(c, statusError, part)
+		u.logf(clipErrorFormat, filepath.Base(c.path), err)
+	case res.Skipped:
+		u.update(c, statusSkipped, 1)
+		progress(1)
+	default:
+		elapsed := time.Since(start)
+		u.update(c, statusDone, 1)
+		u.logf(clipDoneFormat, filepath.Base(c.path), res.OutDir,
+			res.Frames, convert.FormatDuration(elapsed), float64(res.Frames)/elapsed.Seconds())
+	}
+	return res, err
 }
 
 func (u *ui) update(c *clip, status string, progress float64) {

@@ -118,20 +118,25 @@ func cameraInfoFromProbe(p ffmpeg.Probe) CameraInfo {
 // those DNG has no field for.
 const metadataFileName = "metadata.json"
 
+const metadataPerm = 0o644
+
 // sidecar is the JSON layout of metadataFileName.
 type sidecar struct {
 	Source     string            `json:"source"`
 	FormatTags map[string]string `json:"format_tags"`
 	VideoTags  map[string]string `json:"video_tags"`
+	// Conversion is there only once the conversion has finished.
+	Conversion *conversion `json:"conversion,omitempty"`
 }
 
-// writeMetadata saves the clip's original metadata next to the frames.
-func writeMetadata(outDir, input string, p ffmpeg.Probe) error {
-	b, err := json.MarshalIndent(sidecar{filepath.Base(input), p.FormatTags, p.VideoTags}, "", "  ")
+// writeMetadata saves the clip's original metadata next to the frames;
+// done is nil until the conversion has finished.
+func writeMetadata(outDir, input string, p ffmpeg.Probe, done *conversion) error {
+	b, err := json.MarshalIndent(sidecar{filepath.Base(input), p.FormatTags, p.VideoTags, done}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("metadata: %w", err)
 	}
-	return os.WriteFile(filepath.Join(outDir, metadataFileName), b, 0o644)
+	return os.WriteFile(filepath.Join(outDir, metadataFileName), b, metadataPerm)
 }
 
 // lookup returns tags[key] trimmed, matching the key case-insensitively

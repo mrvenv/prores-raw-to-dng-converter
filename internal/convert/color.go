@@ -22,6 +22,17 @@ func (a mat3) mulVec(v [3]float64) [3]float64 {
 	}
 }
 
+// mul is the matrix product a*b.
+func (a mat3) mul(b mat3) mat3 {
+	var m mat3
+	for col := range 3 {
+		for row, v := range a.mulVec([3]float64{b[col], b[3+col], b[6+col]}) {
+			m[3*row+col] = v
+		}
+	}
+	return m
+}
+
 func (a mat3) inverse() (mat3, bool) {
 	det := a[0]*(a[4]*a[8]-a[5]*a[7]) - a[1]*(a[3]*a[8]-a[5]*a[6]) + a[2]*(a[3]*a[7]-a[4]*a[6])
 	if math.Abs(det) < singularDeterminant || math.IsNaN(det) {
