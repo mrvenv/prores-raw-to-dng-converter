@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }} | {{ site.title }}</title>
+<meta name="description" content="{{ page.title }}: {{ site.description }}">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="./"><img src="images/icon.png" width="32" height="32" alt="">ProRes Raw to DNG Converter</a>
+  <nav aria-label="Main">
+    <a href="./#download">Download</a>
+    <a href="https://github.com/mrvenv/prores-raw-to-dng-converter">GitHub</a>
+  </nav>
+</header>
+<div class="doc">
+  <nav class="doc-nav" aria-label="Documentation">
+    <a href="INSTALLATION.html"{% if page.name == "INSTALLATION.md" %} aria-current="page"{% endif %}>Installation</a>
+    <a href="USAGE.html"{% if page.name == "USAGE.md" %} aria-current="page"{% endif %}>Converting clips</a>
+    <a href="COMPRESSION.html"{% if page.name == "COMPRESSION.md" %} aria-current="page"{% endif %}>Compression</a>
+    <a href="CLI.html"{% if page.name == "CLI.md" %} aria-current="page"{% endif %}>Command line</a>
+  </nav>
+  <main id="content" class="prose">
+{{ content }}
+  </main>
+</div>
+<footer class="foot">
+  <p>Something wrong on this page? <a href="https://github.com/mrvenv/prores-raw-to-dng-converter/issues/new/choose">Open an issue</a>.</p>
+</footer>
+</body>
+</html>

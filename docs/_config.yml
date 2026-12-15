@@ -1,0 +1,9 @@
+# GitHub Pages site: index.html is the landing page, every .md file here is
+# a documentation page in _layouts/doc.html. See CONTRIBUTING.md, "Website".
+title: ProRes Raw to DNG Converter
+description: Free, open source converter from Apple ProRes RAW to CinemaDNG for DaVinci Resolve, on macOS, Windows and Linux.
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: doc

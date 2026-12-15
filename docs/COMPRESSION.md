@@ -33,8 +33,7 @@ happens: the GH7 clip above stopped at 5.2:1 instead of 8:1.
 **Resolve only (DCT)** compresses more like a photo JPEG, but on the raw sensor
 data. It gives up fine detail and grain first, and avoids banding.
 
-> [!WARNING]
-> The DNG standard does not allow this kind of compression for raw sensor data.
+> **Only DaVinci Resolve opens these files.** The DNG standard does not allow this kind of compression for raw sensor data.
 > DaVinci Resolve reads it anyway. Other software, including macOS Preview,
 > Lightroom and Photoshop, shows black frames. Keep the source clip.
 

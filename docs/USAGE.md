@@ -69,7 +69,7 @@ Movies/CinemaDNG/
    Resolve shows the frames as one clip.
 2. Add it to the media pool.
 3. Leave its Camera Raw settings at **As shot**. On a
-   [checked camera](../README.md#cameras), the exposure is then right.
+   [checked camera](https://github.com/mrvenv/prores-raw-to-dng-converter#cameras), the exposure is then right.
 
 **Flat and grey?** Resolve recognises some cameras, such as the Panasonic GH7,
 and shows their clips as a log image. Nothing is lost: convert it to Rec.709 as

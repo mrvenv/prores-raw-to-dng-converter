@@ -177,6 +177,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | `main.go`            | Desktop app: clip list, drag and drop, output folder, progress, log                                 |
 | `support.go`, `assets/` | The app's support strip: donation link and its animated logo                                   |
+| `docs/index.html`, `docs/_config.yml`, `docs/_layouts/`, `docs/site/` | GitHub Pages site: landing page, and the layout that shows `docs/*.md` (`CONTRIBUTING.md`, "Website") |
 | `docs/images/`       | Screenshots the docs show; `app.png` is retaken when the window changes                             |
 | `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-version`)                |
 | `cmd/prrinfo/`       | Debug tool: prints `prrf` frame headers and the derived DNG colour tags; needs no ffmpeg            |
@@ -221,7 +222,7 @@ make dist                                   # release archive for this platform 
 
 Documentation is in English and split by reader:
 
-- **Users** — `README.md` (what it is, features, links into `docs/`) and `docs/` (one topic per file). The desktop app comes first; the CLI has its own page. No package names, function names or internals: what to choose and what to expect.
+- **Users** — `README.md` (what it is, features, links into `docs/`) and `docs/` (one topic per file; also the website). The desktop app comes first; the CLI has its own page. No package names, function names or internals: what to choose and what to expect.
 - **Contributors** — `CONTRIBUTING.md`, one file: building, layout, how the pipeline and the formats work inside, releasing. Internals go here, not into `docs/`.
 
 No README files next to code. When a feature gets a user doc, add it here.

@@ -13,6 +13,7 @@ The rest of this file is for working on the code. The coding rules are in
 - [Layout](#layout)
 - [How a conversion works](#how-a-conversion-works)
 - [Compression internals](#compression-internals)
+- [Website](#website)
 - [Releasing](#releasing)
 
 ## Building
@@ -136,6 +137,20 @@ CinemaDNG files Resolve is known to read: tiles half the frame wide and 304
 rows high, `BitsPerSample` 16, each tile one two-component JPEG of half its
 rows, so a JPEG row holds two CFA rows and every 8x8 block sees one CFA colour.
 macOS and Adobe show these frames black.
+
+## Website
+
+GitHub Pages builds the site from `docs/` with Jekyll; there is no build step of
+our own. `index.html` is the landing page, `_layouts/doc.html` wraps every `.md`
+file as a page, `site/` holds the styles and the script. So the docs are written
+once and shown both on GitHub and on the site:
+
+- link to files outside `docs/` by their full GitHub URL: they are not on the site;
+- GitHub-only Markdown, such as `> [!WARNING]`, does not work there;
+- a new doc is added to the menus in `_layouts/doc.html` and `index.html`.
+
+The landing page's download links come from the newest release on GitHub, so a
+release needs no change to the site.
 
 ## Releasing
 

@@ -1,0 +1,116 @@
+---
+layout: null
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProRes RAW to CinemaDNG for DaVinci Resolve, free | ProRes Raw to DNG Converter</title>
+<meta name="description" content="Free, open source app that converts Apple ProRes RAW to CinemaDNG for DaVinci Resolve. No frame limit. macOS, Windows and Linux.">
+<meta property="og:title" content="ProRes Raw to DNG Converter">
+<meta property="og:description" content="Turn ProRes RAW into CinemaDNG for DaVinci Resolve. Free, with no frame limit.">
+<meta property="og:image" content="https://mrvenv.github.io/prores-raw-to-dng-converter/images/app.png">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap">
+<link rel="stylesheet" href="site/style.css">
+<script src="site/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="./"><img src="images/icon.png" width="32" height="32" alt="">ProRes Raw to DNG Converter</a>
+  <nav aria-label="Main">
+    <a href="USAGE.html">Docs</a>
+    <a href="https://github.com/mrvenv/prores-raw-to-dng-converter">GitHub</a>
+  </nav>
+</header>
+
+<main id="content">
+<section class="hero">
+  <h1>Turn ProRes RAW into CinemaDNG</h1>
+  <div class="hero-side">
+    <p>Your clips stay raw, ready to grade in DaVinci Resolve. The app is free and open source, and it converts every frame.</p>
+    <p class="actions"><a class="button" id="get" href="#download">Download</a> <a href="USAGE.html">See how it works</a></p>
+  </div>
+</section>
+
+<figure class="sensor">
+  <div class="sensor-view">
+    <canvas id="chart" aria-hidden="true"></canvas>
+    <input id="split" type="range" min="0" max="100" value="50" aria-label="Move between the sensor's raw data and the finished colour">
+  </div>
+  <figcaption><span>What the sensor records: one colour per pixel</span><span>What you grade in Resolve</span></figcaption>
+</figure>
+
+<section class="steps">
+  <div>
+    <h2>Drop, convert, grade</h2>
+    <ol>
+      <li><b>Drop your clips</b> or a whole card onto the window. ffmpeg is included, so there is nothing else to install.</li>
+      <li><b>Press Convert.</b> You get a folder of DNG frames for every clip, with its audio next to them.</li>
+      <li><b>Open the folder in Resolve.</b> White balance and exposure stay adjustable in Camera Raw, and timecode comes along.</li>
+    </ol>
+    <p><a href="USAGE.html">Read the full guide</a></p>
+  </div>
+  <img src="images/app.png" width="1640" height="1280" loading="lazy" alt="The app converting two clips, with a progress bar for each and the output folder, compression and exposure settings below">
+</section>
+
+<section class="sizes">
+  <h2>You decide how much space it takes</h2>
+  <p>One 5.7K frame from a Panasonic GH7, in megabytes.</p>
+  <table class="bars">
+    <thead><tr><th scope="col">Mode</th><th scope="col">Size of one frame</th><th scope="col">Opens in</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Uncompressed</th><td><i style="--mb:34.6"></i>35 MB</td><td>Any DNG software</td></tr>
+      <tr><th scope="row">Lossless, an exact copy</th><td><i style="--mb:18.8"></i>19 MB</td><td>Any DNG software</td></tr>
+      <tr><th scope="row">12-bit, the default</th><td><i style="--mb:14.5"></i>14.5 MB</td><td>Any DNG software</td></tr>
+      <tr class="source"><th scope="row">Your ProRes RAW clip</th><td><i style="--mb:6.8"></i>6.8 MB</td><td>Resolve 20.2 or later</td></tr>
+      <tr><th scope="row">Resolve only, 8:1</th><td><i style="--mb:3.2"></i>3.2 MB</td><td>DaVinci Resolve</td></tr>
+      <tr><th scope="row">Resolve only, 16:1</th><td><i style="--mb:1.6"></i>1.6 MB</td><td>DaVinci Resolve</td></tr>
+    </tbody>
+  </table>
+  <p><a href="COMPRESSION.html">Compare every mode</a></p>
+</section>
+
+<section class="cameras">
+  <h2>Do you need it?</h2>
+  <div>
+    <p>DaVinci Resolve 20.2 and later can open ProRes RAW by itself, so try that first. Convert when you use an older Resolve or other software that reads CinemaDNG, or when you want smaller raw files to keep.</p>
+  </div>
+</section>
+
+<section class="cameras">
+  <h2>Your camera can be next</h2>
+  <div>
+    <p><b>Panasonic LUMIX GH7</b> and <b>Sony A7S III</b> are checked on real clips. Other cameras that record ProRes RAW should convert too, but may open too bright or too dark. The app has an exposure setting for that.</p>
+    <p>I do not own all of these cameras, so I need sample clips. One or two seconds straight from the camera is enough.</p>
+    <p class="actions"><a class="button" href="https://github.com/mrvenv/prores-raw-to-dng-converter/issues/new/choose">Send a sample clip</a> <a href="https://github.com/mrvenv/prores-raw-to-dng-converter#cameras">See the camera list</a></p>
+  </div>
+</section>
+
+<section class="download" id="download">
+  <h2>Download</h2>
+  <p id="version">Pick your system. On GitHub, the files are under Assets.</p>
+  <ul>
+    <li><a data-file="macos-arm64.zip" href="https://github.com/mrvenv/prores-raw-to-dng-converter/releases"><b>Mac, Apple silicon</b> M1 or newer, macOS 12 or later</a></li>
+    <li><a data-file="macos-amd64.zip" href="https://github.com/mrvenv/prores-raw-to-dng-converter/releases"><b>Mac, Intel</b> macOS 12 or later</a></li>
+    <li><a data-file="windows-amd64.zip" href="https://github.com/mrvenv/prores-raw-to-dng-converter/releases"><b>Windows</b> 10 or 11, 64-bit</a></li>
+    <li><a data-file="linux-amd64.tar.xz" href="https://github.com/mrvenv/prores-raw-to-dng-converter/releases"><b>Linux</b> 64-bit, X11 or Wayland</a></li>
+  </ul>
+  <p>The app is not signed, so macOS and Windows warn you the first time. <a href="INSTALLATION.html">Here is how to open it</a>.</p>
+</section>
+</main>
+
+<footer class="foot">
+  <nav aria-label="Documentation">
+    <a href="INSTALLATION.html">Installation</a>
+    <a href="USAGE.html">Converting clips</a>
+    <a href="COMPRESSION.html">Compression</a>
+    <a href="CLI.html">Command line</a>
+  </nav>
+  <p>Free software under the <a href="https://github.com/mrvenv/prores-raw-to-dng-converter/blob/main/LICENSE">GPL 3.0</a>. If it saves you time, <a href="https://buymeacoffee.com/tsofindavid">buy me a coffee</a>.</p>
+  <p>Not affiliated with Apple or Blackmagic Design. ProRes is a trademark of Apple Inc. DaVinci Resolve is a trademark of Blackmagic Design.</p>
+</footer>
+</body>
+</html>
