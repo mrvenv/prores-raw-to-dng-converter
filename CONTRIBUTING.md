@@ -180,6 +180,14 @@ workflows): CI and Release run only by hand, from the Actions tab → Run
 workflow, picking `main` for a release or `dev` for a beta. The tables below
 describe the setup once the triggers are back on.
 
+A manual Release run has checkboxes:
+
+- **Platforms**, all ticked by default. Untick some for a quick beta. A run from
+  `main` needs all four, because a released version cannot be added to later.
+- **Build even if the code has not changed**, off by default. Tick it to build
+  the platforms an earlier beta of the same code left out; they come out as a
+  new beta.
+
 ### Branches
 
 | Branch | A push publishes | Example tag |

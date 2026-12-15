@@ -1,7 +1,9 @@
 # Builds rawconv for every platform and publishes a GitHub release:
 #   push to main -> release v<VERSION>
 #   push to dev  -> pre-release v<VERSION>-beta.<run number>
-# When only docs changed since the last release, nothing is built or published.
+# When only docs changed since the last release, nothing is built or published,
+# unless a manual run asks for it. A manual run from dev can also leave out
+# platforms; a push, and any run from main, builds them all.
 # The version comes only from the VERSION file; see CONTRIBUTING.md, "Releasing".
 name: Release
 
@@ -12,6 +14,27 @@ on:
   # push:
   #   branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      macos-arm64:
+        description: Mac, Apple silicon
+        type: boolean
+        default: true
+      macos-amd64:
+        description: Mac, Intel
+        type: boolean
+        default: true
+      windows-amd64:
+        description: Windows
+        type: boolean
+        default: true
+      linux-amd64:
+        description: Linux
+        type: boolean
+        default: true
+      force:
+        description: Build even if the code has not changed since the last release
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -26,8 +49,49 @@ env:
   DIST_DIR: dist
 
 jobs:
+  platforms:
+    name: Choose platforms
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.choose.outputs.matrix }}
+    steps:
+      - name: Choose platforms
+        id: choose
+        env:
+          BRANCH: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          INPUTS: ${{ toJSON(inputs) }}
+          # linux-amd64 uses the oldest supported Ubuntu, so the binaries need
+          # an old glibc.
+          PLATFORMS: |
+            [
+              {"platform": "macos-arm64", "os": "macos-latest", "shell": "bash"},
+              {"platform": "macos-amd64", "os": "macos-15-intel", "shell": "bash"},
+              {"platform": "linux-amd64", "os": "ubuntu-22.04", "shell": "bash"},
+              {"platform": "windows-amd64", "os": "windows-latest", "shell": "msys2 {0}"}
+            ]
+        run: |
+          chosen="$(jq -c . <<< "$PLATFORMS")"
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            # An input is a boolean or its text, depending on how the run started.
+            chosen="$(jq -c --argjson inputs "$INPUTS" \
+              'map(select($inputs[.platform] | tostring == "true"))' <<< "$PLATFORMS")"
+          fi
+          if [[ "$chosen" == "[]" ]]; then
+            echo "::error::No platform is ticked"
+            exit 1
+          fi
+          # A released version is final, so a platform left out of it could not
+          # be added later.
+          if [[ "$BRANCH" == "main" && "$chosen" != "$(jq -c . <<< "$PLATFORMS")" ]]; then
+            echo "::error::A release from main needs every platform"
+            exit 1
+          fi
+          echo "matrix={\"include\":${chosen}}" >> "$GITHUB_OUTPUT"
+
   changes:
     name: Look for code changes
+    needs: platforms
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.compare.outputs.code }}
@@ -40,8 +104,13 @@ jobs:
         id: compare
         env:
           BRANCH: ${{ github.ref_name }}
+          FORCE: ${{ inputs.force }}
         run: |
-          code="$(scripts/code-changed.sh "$BRANCH")"
+          if [[ "$FORCE" == "true" ]]; then
+            code=true
+          else
+            code="$(scripts/code-changed.sh "$BRANCH")"
+          fi
           echo "code=${code}" >> "$GITHUB_OUTPUT"
           if [[ "$code" == "false" ]]; then
             echo "::notice::Only docs changed since the last release: nothing to build"
@@ -94,24 +163,10 @@ jobs:
 
   build:
     name: Build (${{ matrix.platform }})
-    needs: [check, version]
+    needs: [platforms, check, version]
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: macos-arm64
-            os: macos-latest
-            shell: bash
-          - platform: macos-amd64
-            os: macos-15-intel
-            shell: bash
-          - platform: linux-amd64
-            # The oldest supported Ubuntu, so the binaries need an old glibc.
-            os: ubuntu-22.04
-            shell: bash
-          - platform: windows-amd64
-            os: windows-latest
-            shell: msys2 {0}
+      matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
