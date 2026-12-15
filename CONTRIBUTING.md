@@ -62,7 +62,7 @@ Open the pull request against `dev`. Before that:
 | `support.go`, `assets/` | The app's support strip and its animated logo |
 | `cmd/rawconv-cli` | Command-line converter |
 | `cmd/prrinfo` | Debug tool: ProRes RAW frame headers and the DNG colour tags derived from them |
-| `internal/convert` | The pipeline; `color.go` colour matrices and exposure, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json` |
+| `internal/convert` | The pipeline; `color.go` colour matrices and exposure, `exposure.go` exposure offsets per camera, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json` |
 | `internal/prr` | ProRes RAW frame header (`prrf` packet) parser |
 | `internal/dng` | CinemaDNG writer; `tiles.go` lossless and curve modes, `dct.go` the Resolve modes |
 | `internal/ljpeg` | Lossless JPEG (T.81 SOF3) codec |
@@ -90,10 +90,17 @@ Frames are paired by index and written by a worker pool.
 
 Colour: the header's camera→XYZ matrix is inverted into `ColorMatrix1`,
 `AsShotNeutral` is the inverse white balance, and `BaselineExposure` is
-`log2(gain) - 4`. With `log2(gain)` alone clips came out 4 stops brighter in
-Resolve than the source; DNGs Resolve shows at the source's brightness carry
-exactly `log2(gain) - 4`. macOS ignores `BaselineExposure`, so exposure can
-only be checked in Resolve.
+`log2(gain)`. That is how Apple applies the gain: its own render of a GH7 and
+an A7S III clip measures within 0.15 stops of it. macOS ignores
+`BaselineExposure`, so exposure can only be checked in Resolve.
+
+Resolve treats some cameras differently. It recognises a Panasonic GH7 by the
+camera name in the DNG, decodes it to a log image and adds about 4 stops.
+`cameraExposureOffsets` (`exposure.go`) holds the stops to add per checked
+camera, -4 for the GH7; any other camera gets `standardExposureOffset`, 0. The
+user's `Options.ExposureOffset` applies only to those other cameras. To check a new camera, convert a
+frame, change its camera name and open both in Resolve: if one is flat and the
+other is not, Resolve treats the camera specially and it needs an offset.
 
 When the first frame's header has no usable white balance or gain,
 `MeasureAuto` (`auto.go`) measures them from that frame's pixels once, for

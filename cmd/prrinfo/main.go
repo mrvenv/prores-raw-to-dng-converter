@@ -88,7 +88,9 @@ func main() {
 
 // show prints one header and the colour derived from it. prrinfo reads no
 // pixels, so white balance or exposure missing from the header shows the
-// neutral default, not what auto measurement would pick.
+// neutral default, not what auto measurement would pick. It does not know
+// the camera either, so BaselineExposure is before convert's adjustment for
+// the cameras Resolve brightens.
 func show(i int, off int64, h prr.Header) {
 	ci := convert.ColorFromHeader(h, convert.AutoColor{})
 	fmt.Printf("frame %d @%d: vendor=%q v%d %dx%d crop(l%d r%d t%d b%d) bayer=%d range=%d black=%d white=%d\n",

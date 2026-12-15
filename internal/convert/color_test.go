@@ -8,11 +8,11 @@ import (
 	"rawconv/internal/prr"
 )
 
-// gh7Header holds Panasonic GH7 header values; DNGs Resolve shows at the
-// source's brightness carry BaselineExposure -0.97393 for this gain.
+// gh7Header holds Panasonic GH7 header values.
 var gh7Header = prr.Header{Gain: 8.1459, WBRed: 2.31934, WBBlue: 1.63281}
 
-const gh7BaselineExposure = -0.97393
+// gh7BaselineExposure is log2 of gh7Header's gain.
+const gh7BaselineExposure = 3.02607
 
 const tolerance = 1e-4
 

@@ -38,14 +38,14 @@ const (
 	maxAutoWB = 8
 	// autoMidGreyStops is where the median green sensel lands after
 	// BaselineExposure, in stops below white, on clips whose exposure is
-	// checked: -6.72 on a Panasonic GH7, -6.37 on a Sony through an Atomos
+	// checked: -2.72 on a Panasonic GH7, -2.37 on a Sony through an Atomos
 	// Shogun Inferno. Auto exposure puts a clip's median there.
-	autoMidGreyStops = -6.5
+	autoMidGreyStops = -2.5
 	// typicalExposure is the BaselineExposure of those checked clips (GH7
-	// -0.97, Sony -0.45); auto exposure stays within maxAutoExposure stops
+	// 3.03, Sony 3.55); auto exposure stays within maxAutoExposure stops
 	// of it either way, so a black or blown-out first frame cannot push
 	// the clip to an extreme.
-	typicalExposure = -0.7
+	typicalExposure = 3.3
 	maxAutoExposure = 4
 )
 

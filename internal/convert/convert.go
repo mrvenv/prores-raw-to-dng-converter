@@ -72,8 +72,12 @@ type Options struct {
 	MaxFrames int // 0 = all
 	// Compression selects how DNG frames are stored.
 	Compression dng.Compression
-	Progress    func(done, total int)
-	Log         func(string)
+	// ExposureOffset is the user's own correction in stops for clips from
+	// cameras without a checked exposure (KnownExposure); see
+	// MaxExposureOffset.
+	ExposureOffset float64
+	Progress       func(done, total int)
+	Log            func(string)
 }
 
 // Result summarises a finished conversion.
@@ -115,6 +119,9 @@ func OutputName(input string, c dng.Compression) string {
 // Convert converts input into the CinemaDNG folder OutputName inside opt.OutDir.
 func Convert(ctx context.Context, src Source, input string, opt Options) (Result, error) {
 	var res Result
+	if err := ValidateExposureOffset(opt.ExposureOffset); err != nil {
+		return res, err
+	}
 	probe, err := src.ProbeFile(ctx, input)
 	if err != nil {
 		return res, err
@@ -138,6 +145,7 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 		return res, fmt.Errorf("write metadata: %w", err)
 	}
 	opt.logf("%s", camera.Summary())
+	opt.logf("%s", exposureSummary(camera, opt.ExposureOffset))
 
 	var tc *timecode.TC
 	if probe.TimeCode != "" {
@@ -183,7 +191,7 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 		errOnce.Do(func() { firstErr = e; cancel() })
 	}
 
-	fw := frameWriter{outDir: outDir, base: base, probe: probe, tc: tc, compression: opt.Compression, camera: camera}
+	fw := frameWriter{outDir: outDir, base: base, probe: probe, tc: tc, compression: opt.Compression, camera: camera, exposureOffset: opt.ExposureOffset}
 	var wg sync.WaitGroup
 	for w := 0; w < workers; w++ {
 		wg.Add(1)
@@ -325,6 +333,8 @@ type frameWriter struct {
 	tc           *timecode.TC
 	compression  dng.Compression
 	camera       CameraInfo
+	// exposureOffset is Options.ExposureOffset.
+	exposureOffset float64
 	// curveLevels and quantScale are set once, from the first frame, for
 	// the curve and DCT ratio modes.
 	curveLevels int
@@ -340,7 +350,15 @@ func (w *frameWriter) measureColor(first job) ColorInfo {
 	if NeedsAuto(first.hdr) {
 		w.auto = MeasureAuto(first.buf, first.hdr)
 	}
-	return ColorFromHeader(first.hdr, w.auto)
+	return w.color(first.hdr)
+}
+
+// color is the DNG colour of a frame with header h, with the exposure
+// offset of this camera or of the user.
+func (w frameWriter) color(h prr.Header) ColorInfo {
+	ci := ColorFromHeader(h, w.auto)
+	ci.BaselineExposure += exposureOffset(w.camera, w.exposureOffset)
+	return ci
 }
 
 // logColor reports the first frame's header and the colour derived from
@@ -413,7 +431,7 @@ func (w frameWriter) write(j job) error {
 // frame describes job j as a DNG frame.
 func (w frameWriter) frame(j job) *dng.Frame {
 	h, probe, cam := j.hdr, w.probe, w.camera
-	ci := ColorFromHeader(h, w.auto)
+	ci := w.color(h)
 	ucm := cam.UniqueModel()
 	if ucm == "" {
 		ucm = "ProRes RAW " + strings.TrimSpace(h.Vendor)

@@ -8,18 +8,9 @@ import (
 
 type mat3 [9]float64
 
-const (
-	// singularDeterminant: matrices with a smaller determinant are treated
-	// as not invertible.
-	singularDeterminant = 1e-12
-	// gainExposureOffset is subtracted from log2(ProRes RAW gain) to get
-	// BaselineExposure. The gain alone left clips 4 stops brighter in
-	// DaVinci Resolve than the ProRes RAW source; DNGs from another
-	// converter that Resolve shows at the source's brightness carry exactly
-	// log2(gain) - 4 (GH7: gain 8.1459 -> -0.97393). Likely cause: the gain
-	// refers to 12-bit sensel values, ours are scaled to 16 bits (2^4).
-	gainExposureOffset = 4
-)
+// singularDeterminant: matrices with a smaller determinant are treated as
+// not invertible.
+const singularDeterminant = 1e-12
 
 var d65 = [3]float64{0.95047, 1.0, 1.08883}
 
@@ -60,11 +51,11 @@ func chromaDist(a, b [3]float64) float64 {
 type ColorInfo struct {
 	ColorMatrix1     [9]float64 // XYZ -> camera
 	AsShotNeutral    [3]float64
-	BaselineExposure float64
-	PostWB           bool // header matrix applies to white-balanced RGB
-	Fallback         bool // header matrix unusable, sRGB used instead
-	AutoWB           bool // header had no white balance; measured from pixels
-	AutoExposure     bool // header had no gain; exposure measured from pixels
+	BaselineExposure float64 // stops; log2 of the ProRes RAW gain, as Apple applies it
+	PostWB           bool    // header matrix applies to white-balanced RGB
+	Fallback         bool    // header matrix unusable, sRGB used instead
+	AutoWB           bool    // header had no white balance; measured from pixels
+	AutoExposure     bool    // header had no gain; exposure measured from pixels
 }
 
 // sRGB(D65) XYZ->linear RGB, used if the header matrix is singular.
@@ -87,7 +78,7 @@ func ColorFromHeader(h prr.Header, auto AutoColor) ColorInfo {
 	ci.AsShotNeutral = [3]float64{1 / wbR, 1, 1 / wbB}
 	switch {
 	case validFactor(h.Gain):
-		ci.BaselineExposure = math.Log2(h.Gain) - gainExposureOffset
+		ci.BaselineExposure = math.Log2(h.Gain)
 	case auto.HasExposure:
 		ci.BaselineExposure, ci.AutoExposure = auto.Exposure, true
 	}

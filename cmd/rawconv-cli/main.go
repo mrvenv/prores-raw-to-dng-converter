@@ -39,6 +39,7 @@ func main() {
 	workers := flag.Int("j", 0, "parallel DNG writers (0 = auto)")
 	compressionName := flag.String("compression", dng.LosslessJPEG12.String(),
 		"DNG compression: none, lossless (16-bit lossless JPEG), 12bit (visually lossless), 3:1, 5:1, 8:1, or resolve-3:1 ... resolve-16:1 (lossy DCT, DaVinci Resolve only)")
+	exposure := flag.Float64("exposure", 0, fmt.Sprintf("make clips from cameras rawconv does not recognise brighter (+) or darker (-), in stops, -%d to %d", convert.MaxExposureOffset, convert.MaxExposureOffset))
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, usageLine)
 		flag.PrintDefaults()
@@ -54,6 +55,10 @@ func main() {
 	}
 	compression, err := dng.ParseCompression(*compressionName)
 	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(exitBadUsage)
+	}
+	if err := convert.ValidateExposureOffset(*exposure); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(exitBadUsage)
 	}
@@ -74,7 +79,8 @@ func main() {
 		var last time.Time
 		res, err := convert.Convert(ctx, tools, in, convert.Options{
 			OutDir: *out, Audio: *audio, Workers: *workers, MaxFrames: *frames, Compression: compression,
-			Log: func(s string) { fmt.Println(s) },
+			ExposureOffset: *exposure,
+			Log:            func(s string) { fmt.Println(s) },
 			Progress: func(done, total int) {
 				if time.Since(last) > progressInterval || done == total {
 					last = time.Now()

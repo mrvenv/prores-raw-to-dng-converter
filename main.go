@@ -54,6 +54,10 @@ const (
 	outputLabel       = "Output:"
 	audioLabel        = "Extract audio (WAV)"
 	compressionLabel  = "Compression:"
+	exposureLabel     = "Exposure:"
+	exposureAuto      = "Automatic"
+	exposureOneFormat = "%+.0f stop"
+	exposureFormat    = "%+.0f stops"
 	convertLabel      = "Convert"
 	cancelLabel       = "Cancel"
 	noOutputTitle     = "Output"
@@ -89,6 +93,40 @@ func compressionLabels() []string {
 		labels[i] = c.Label()
 	}
 	return labels
+}
+
+// exposureStops are the corrections the exposure menu offers, in its order;
+// 0 is automatic.
+var exposureStops = []float64{0, 1, 2, 3, 4, -1, -2, -3, -4}
+
+func exposureLabels() []string {
+	labels := make([]string, len(exposureStops))
+	for i, stops := range exposureStops {
+		labels[i] = exposureText(stops)
+	}
+	return labels
+}
+
+func exposureText(stops float64) string {
+	switch stops {
+	case 0:
+		return exposureAuto
+	case 1, -1:
+		return fmt.Sprintf(exposureOneFormat, stops)
+	default:
+		return fmt.Sprintf(exposureFormat, stops)
+	}
+}
+
+// exposureByLabel maps a select label back to its stops; unknown labels are
+// automatic.
+func exposureByLabel(label string) float64 {
+	for _, stops := range exposureStops {
+		if exposureText(stops) == label {
+			return stops
+		}
+	}
+	return 0
 }
 
 // widestLabel is the label that takes the most room as regular text.
@@ -137,6 +175,11 @@ type ui struct {
 	// compression offers dng.Compressions by Label; the choice persists
 	// under prefCompression as the mode's String.
 	compression *widget.Select
+	// exposure offers exposureStops for clips from cameras the app does not
+	// recognise; it is off while there are none. The choice is not
+	// remembered: it suits the clips at hand and would spoil the next ones
+	// unnoticed.
+	exposure *widget.Select
 	// estimate shows the expected size of the whole list in the chosen
 	// compression.
 	estimate     *widget.Label
@@ -202,6 +245,7 @@ func (u *ui) build() {
 		u.mu.Unlock()
 		u.refreshList()
 		u.updateEstimate()
+		u.updateExposure()
 	})
 
 	u.outDir = widget.NewEntry()
@@ -234,6 +278,10 @@ func (u *ui) build() {
 	}
 	u.compression.SetSelected(saved.Label())
 
+	u.exposure = widget.NewSelect(exposureLabels(), nil)
+	u.exposure.PlaceHolder = widestLabel(u.exposure.Options)
+	u.updateExposure()
+
 	u.start = widget.NewButton(convertLabel, u.run)
 	u.start.Importance = widget.HighImportance
 	u.start.Disable()
@@ -259,7 +307,7 @@ func (u *ui) build() {
 	bottom := container.NewVBox(
 		container.NewBorder(nil, nil, widget.NewLabel(outputLabel), browse, u.outDir),
 		container.NewHBox(u.audio, widget.NewLabel(compressionLabel), u.compression, layout.NewSpacer(), u.cancel, u.start),
-		u.estimate,
+		container.NewHBox(widget.NewLabel(exposureLabel), u.exposure, u.estimate),
 		u.total,
 		u.logBox,
 		widget.NewSeparator(),
@@ -274,6 +322,23 @@ func (u *ui) build() {
 		u.refreshList()
 		u.probeClips()
 	})
+}
+
+// updateExposure lets the user choose an exposure only while the list has a
+// clip from a camera the app does not recognise; otherwise it is back to
+// automatic. Call it on the UI thread.
+func (u *ui) updateExposure() {
+	u.mu.Lock()
+	adjustable := slices.ContainsFunc(u.clips, func(c *clip) bool {
+		return c.probe != nil && !convert.KnownExposure(*c.probe)
+	})
+	u.mu.Unlock()
+	if adjustable {
+		u.exposure.Enable()
+		return
+	}
+	u.exposure.SetSelected(exposureAuto)
+	u.exposure.Disable()
 }
 
 // refreshList redraws the clip list after clips were added or removed,
@@ -322,7 +387,8 @@ func (u *ui) updateEstimate() {
 }
 
 // probeClips reads the size and frame count of every clip not measured
-// yet, in the background, and refreshes the estimate as each one arrives.
+// yet, in the background, and refreshes the estimate and the exposure menu
+// as each one arrives.
 // Call it on the UI thread, once ffmpeg is found.
 func (u *ui) probeClips() {
 	if u.toolErr != nil || u.tools.FFprobe == "" {
@@ -347,7 +413,10 @@ func (u *ui) probeClips() {
 			u.mu.Lock()
 			c.probe = &p
 			u.mu.Unlock()
-			fyne.Do(u.updateEstimate)
+			fyne.Do(func() {
+				u.updateEstimate()
+				u.updateExposure()
+			})
 		}
 	}()
 }
@@ -507,6 +576,7 @@ func (u *ui) run() {
 	u.total.SetValue(0)
 	audio := u.audio.Checked
 	compression := compressionByLabel(u.compression.Selected)
+	exposure := exposureByLabel(u.exposure.Selected)
 
 	go func() {
 		defer cancel()
@@ -521,7 +591,7 @@ func (u *ui) run() {
 			var last time.Time
 			frac := 0.0
 			res, err := convert.Convert(ctx, u.tools, c.path, convert.Options{
-				OutDir: out, Audio: audio, Compression: compression,
+				OutDir: out, Audio: audio, Compression: compression, ExposureOffset: exposure,
 				Log: func(s string) { u.logf("%s", s) },
 				Progress: func(done, total int) {
 					if time.Since(last) < progressRefresh && done != total {

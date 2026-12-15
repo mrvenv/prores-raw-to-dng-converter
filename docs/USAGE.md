@@ -13,14 +13,30 @@ installed yet, start with [Installation](INSTALLATION.md).
 2. **Choose the output folder.** The default is `Movies/CinemaDNG` in your home
    folder.
 3. **Choose the compression.** **JPEG 12-bit** is a good default.
-   [Compression](COMPRESSION.md) explains the others. The line below the menu
-   estimates how much space the whole list will take.
+   [Compression](COMPRESSION.md) explains the others. **Total** below the
+   menu estimates how much space the whole list will take.
 4. **Keep or skip the audio** with **Extract audio (WAV)**.
-5. **Press Convert.** Each clip has its own progress bar; the one below the
+5. **Leave Exposure on Automatic**, unless clips from your camera came out
+   too bright or too dark; see [Exposure](#exposure).
+6. **Press Convert.** Each clip has its own progress bar; the one below the
    estimate covers the whole list.
 
 **Cancel** stops the conversion and leaves the frames already written on disk.
 The app remembers the output folder and compression for next time.
+
+## Exposure
+
+On **Automatic** the app uses the exposure stored in the clip and recognises the
+camera: some models need a fixed correction to look right in Resolve, and the app
+adds it. Cameras it does not know get the standard setting.
+
+If clips from an unknown camera open too bright or too dark, choose a correction
+in the **Exposure** menu and convert again. It is in stops: +1 is twice as bright.
+The raw data stays the same; only the brightness the clip opens with changes, so
+you can still adjust it in Resolve.
+
+The menu is available only when the list has a clip from an unknown camera, and
+it changes only those clips. It returns to Automatic when you restart the app.
 
 ## What you get
 
@@ -53,11 +69,16 @@ Movies/CinemaDNG/
    Resolve shows the frames as one clip.
 2. Add it to the media pool.
 3. Leave its Camera Raw settings at **As shot**. On a
-   [checked camera](../README.md#cameras), it matches the ProRes RAW source.
+   [checked camera](../README.md#cameras), the exposure is then right.
+
+**Flat and grey?** Resolve recognises some cameras, such as the Panasonic GH7,
+and shows their clips as a log image. Nothing is lost: convert it to Rec.709 as
+you do with other log footage. The clip's Camera Raw settings show the gamma
+Resolve uses.
 
 **Too bright or too dark?** This can happen with cameras that are not checked
-yet. In the Camera Raw settings, set **Decode Using** to **Clip** and adjust
-**Exposure**. Please also
+yet. Convert again with the app's [Exposure](#exposure) menu, or set **Decode
+Using** to **Clip** in the Camera Raw settings and adjust **Exposure**. Please also
 [tell us](https://github.com/mrvenv/prores-raw-to-dng-converter/issues) which
 camera it was.
 

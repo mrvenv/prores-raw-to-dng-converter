@@ -34,6 +34,8 @@ Resolve's Camera Raw panel.
 - **Nothing lost on the way.** Timecode, frame rate, audio, camera, ISO and
   aperture are kept when the clip has them, and the source's own tags are saved
   in `metadata.json`.
+- **Right exposure, with a manual override.** Checked cameras are recognised; for
+  the rest there is an exposure menu.
 - **Scriptable.** `rawconv-cli` does the same job from a terminal.
 
 ## Quick start
@@ -68,7 +70,8 @@ model has to be checked on real clips.
 
 | Status | Cameras | What to expect |
 | --- | --- | --- |
-| ✅ Checked | Panasonic LUMIX GH7 (internal recording) | Exposure and colour match the source in Resolve |
+| ✅ Checked | Panasonic LUMIX GH7 (internal recording) | Right exposure in Resolve. Opens as a [flat log image](docs/USAGE.md#opening-in-davinci-resolve), ready to grade |
+| ✅ Checked | Sony A7S III (Atomos Ninja V) | Right exposure in Resolve |
 | 🟡 Not checked yet | All others, including those below | Should convert, but may open too bright or too dark; [adjust Exposure in Resolve](docs/USAGE.md#opening-in-davinci-resolve) |
 
 <details>
@@ -83,7 +86,7 @@ model has to be checked on real clips.
 | Olympus / OM System | E-M1 Mark III, E-M1X, OM-1 |
 | Panasonic LUMIX | GH5S, GH6, G9 II, S1, S1H, S1R II, S5, S5 II, S5 IIX, BS1H |
 | SIGMA | fp, fp L |
-| Sony | A1, A1 II, A7S III, A7R V, A7CR, A9 III, FX3, FX6, FX30 |
+| Sony | A1, A1 II, A7R V, A7CR, A9 III, FX3, FX6, FX30 |
 | Z CAM | E2, E2C, E2-M4, E2-S6, E2-S6G, E2-F6, E2-F8 |
 
 </details>
