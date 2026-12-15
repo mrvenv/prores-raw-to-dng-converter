@@ -34,9 +34,9 @@ const (
 	Ratio8
 	// ResolveRatio3 to ResolveRatio16 store the 12-bit curve as lossy DCT
 	// JPEG tiles (dct.go), scaled per clip to about 3:1 ... 16:1 against
-	// uncompressed 12-bit raw (CalibrateQuant, Frame.QuantScale). Far less
-	// visible loss than the curve ratio modes, but DNG allows DCT only for
-	// demosaiced images: DaVinci Resolve reads these frames, macOS and
+	// uncompressed 12-bit raw (CalibrateQuant, Frame.QuantScale). They
+	// soften fine detail where the curve ratio modes band. DNG allows DCT
+	// only for demosaiced images: DaVinci Resolve reads these frames, macOS and
 	// Adobe show them black.
 	ResolveRatio3
 	ResolveRatio5
@@ -67,16 +67,16 @@ var compressionNames = map[Compression]string{
 
 var compressionLabels = map[Compression]string{
 	Uncompressed:   "Uncompressed (16-bit)",
-	LosslessJPEG:   "Lossless JPEG (16-bit)",
-	LosslessJPEG12: "JPEG 12-bit (visually lossless)",
-	Ratio3:         "JPEG 3:1",
-	Ratio5:         "JPEG 5:1",
-	Ratio8:         "JPEG 8:1",
-	ResolveRatio3:  "Resolve only: DCT 3:1",
-	ResolveRatio5:  "Resolve only: DCT 5:1",
-	ResolveRatio8:  "Resolve only: DCT 8:1",
-	ResolveRatio12: "Resolve only: DCT 12:1",
-	ResolveRatio16: "Resolve only: DCT 16:1",
+	LosslessJPEG:   "Lossless (exact copy)",
+	LosslessJPEG12: "12-bit (visually lossless)",
+	Ratio3:         "3:1 (sharp, slight banding risk)",
+	Ratio5:         "Up to 5:1 (sharp, may show banding)",
+	Ratio8:         "Up to 8:1 (sharp, may show banding)",
+	ResolveRatio3:  "Resolve only 3:1 (softer grain)",
+	ResolveRatio5:  "Resolve only 5:1 (softer grain)",
+	ResolveRatio8:  "Resolve only 8:1 (soft detail)",
+	ResolveRatio12: "Resolve only 12:1 (very soft detail)",
+	ResolveRatio16: "Resolve only 16:1 (softest, smallest)",
 }
 
 var targetRatios = map[Compression]float64{

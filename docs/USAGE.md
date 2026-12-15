@@ -12,8 +12,9 @@ installed yet, start with [Installation](INSTALLATION.md).
    you can drop a whole card.
 2. **Choose the output folder.** The default is `Movies/CinemaDNG` in your home
    folder.
-3. **Choose the compression.** **JPEG 12-bit** is a good default.
-   [Compression](COMPRESSION.md) explains the others. **Total** below the
+3. **Choose the compression.** **12-bit** is a good default.
+   The **Resolve only** modes are smaller but visibly softer;
+   [Compression](COMPRESSION.md) explains them all. **Total** below the
    menu estimates how much space the whole list will take.
 4. **Keep or skip the audio** with **Extract audio (WAV)**.
 5. **Leave Exposure on Automatic**, unless clips from your camera came out
@@ -40,7 +41,7 @@ it changes only those clips. It returns to Automatic when you restart the app.
 
 ## What you get
 
-Each clip gets its own folder. `A001_C003.mov` converted with JPEG 12-bit
+Each clip gets its own folder. `A001_C003.mov` converted with 12-bit
 becomes:
 
 ```
@@ -86,7 +87,7 @@ camera it was.
 
 | What you see | What to do |
 | --- | --- |
-| Frames are black in Finder, Preview or a photo app | Expected with the **Resolve only** modes. For other software, convert with **JPEG 12-bit**. |
+| Frames are black in Finder, Preview or a photo app | Expected with the **Resolve only** modes. For other software, convert with **12-bit**. |
 | Frames are darker or brighter in Finder or Preview than in Resolve | Judge exposure in Resolve: macOS previews ignore the clip's exposure setting. |
 | Resolve still shows old frames after you converted again | Remove the clip from the media pool and import it again. |
 | Conversion is slow | Raw video is heavy: expect about 3–5 frames per second at 5.7K on a 2019 Intel laptop. Test settings on a short clip first. |
@@ -96,7 +97,7 @@ camera it was.
 | Message | Meaning |
 | --- | --- |
 | `⚠ ffmpeg with ProRes RAW support (8.0+) not found` | The app cannot find the ffmpeg it came with. Keep its files together or install it again. |
-| `warning: 8:1 would posterise this clip; stopping at its noise floor, about 5.2:1` | The app stopped at a lower ratio to avoid banding. For smaller files, use a **Resolve only** mode. |
+| `warning: 8:1 would posterise this clip; stopping at its noise floor, about 5.2:1` | The app stopped at a lower ratio to avoid banding. The **Resolve only** modes go smaller, with softer detail. |
 | `warning: the clip has no white balance; using auto white balance` | White balance was estimated from the first frame. Check **Color Temp** and **Tint** in Resolve. |
 | `warning: the clip has no exposure gain; using auto exposure` | Exposure was estimated from the first frame. Check **Exposure** in Resolve. |
 | `ERROR <clip>: …` | This clip failed; the others still convert. Often the clip is not ProRes RAW, or the disk is full. |

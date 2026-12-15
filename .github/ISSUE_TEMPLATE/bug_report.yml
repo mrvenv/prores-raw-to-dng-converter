@@ -35,7 +35,7 @@ body:
     id: compression
     attributes:
       label: Compression
-      placeholder: JPEG 12-bit
+      placeholder: 12-bit
   - type: textarea
     id: log
     attributes:

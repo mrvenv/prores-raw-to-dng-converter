@@ -68,9 +68,9 @@ program's source, not the app.
 
 | You want | Choose | 5.7K frame |
 | --- | --- | --- |
-| A good default that opens everywhere | **JPEG 12-bit** | 14.5 MB |
-| An exact copy of the sensor data | **Lossless JPEG** | 19 MB |
-| Small files, and you only use Resolve | **Resolve only: DCT 8:1** | 3.2 MB |
+| A good default that opens everywhere | **12-bit** | 14.5 MB |
+| An exact copy of the sensor data | **Lossless** | 19 MB |
+| Small files for Resolve, with softer detail | **Resolve only 8:1**; try it on your clip first | 3.2 MB |
 
 > [!WARNING]
 > Frames from the **Resolve only** modes look black in other software. Keep the
