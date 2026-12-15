@@ -6,10 +6,10 @@ layout: null
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ProRes RAW to CinemaDNG for DaVinci Resolve, free | ProRes Raw to DNG Converter</title>
-<meta name="description" content="Free, open source app that converts Apple ProRes RAW to CinemaDNG for DaVinci Resolve. No frame limit. macOS, Windows and Linux.">
+<title>ProRes RAW to CinemaDNG converter, free and open source</title>
+<meta name="description" content="Free, open source app that converts Apple ProRes RAW clips to CinemaDNG on macOS, Windows and Linux. In beta.">
 <meta property="og:title" content="ProRes Raw to DNG Converter">
-<meta property="og:description" content="Turn ProRes RAW into CinemaDNG for DaVinci Resolve. Free, with no frame limit.">
+<meta property="og:description" content="Free, open source app that converts ProRes RAW clips to CinemaDNG. In beta.">
 <meta property="og:image" content="https://mrvenv.github.io/prores-raw-to-dng-converter/images/app.png">
 <link rel="icon" href="images/icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap">
@@ -27,65 +27,63 @@ layout: null
 </header>
 
 <main id="content">
-<section class="hero">
-  <h1>Turn ProRes RAW into CinemaDNG</h1>
-  <div class="hero-side">
-    <p>Your clips stay raw, ready to grade in DaVinci Resolve. The app is free and open source, and it converts every frame.</p>
-    <p class="actions"><a class="button" id="get" href="#download">Download</a> <a href="USAGE.html">See how it works</a></p>
-  </div>
+<section class="intro">
+  <h1>ProRes RAW to CinemaDNG converter</h1>
+  <p>A free desktop app for Mac, Windows and Linux. You give it ProRes RAW clips, and it writes a folder of DNG frames for each one, plus the audio as a WAV file.</p>
+  <p>It is a beta, made by one person, and checked on two cameras so far.</p>
+  <p class="actions"><a class="button" id="get" href="#download">Download</a> <a href="USAGE.html">Read the guide</a></p>
+  <img src="images/app.png" width="1640" height="1280" alt="The app converting two clips, with a progress bar for each and the output folder, compression and exposure settings below">
 </section>
 
-<figure class="sensor">
-  <div class="sensor-view">
-    <canvas id="chart" aria-hidden="true"></canvas>
-    <input id="split" type="range" min="0" max="100" value="50" aria-label="Move between the sensor's raw data and the finished colour">
-  </div>
-  <figcaption><span>What the sensor records: one colour per pixel</span><span>What you grade in Resolve</span></figcaption>
-</figure>
-
-<section class="steps">
-  <div>
-    <h2>Drop, convert, grade</h2>
-    <ol>
-      <li><b>Drop your clips</b> or a whole card onto the window. ffmpeg is included, so there is nothing else to install.</li>
-      <li><b>Press Convert.</b> You get a folder of DNG frames for every clip, with its audio next to them.</li>
-      <li><b>Open the folder in Resolve.</b> White balance and exposure stay adjustable in Camera Raw, and timecode comes along.</li>
-    </ol>
-    <p><a href="USAGE.html">Read the full guide</a></p>
-  </div>
-  <img src="images/app.png" width="1640" height="1280" loading="lazy" alt="The app converting two clips, with a progress bar for each and the output folder, compression and exposure settings below">
-</section>
-
-<section class="sizes">
-  <h2>You decide how much space it takes</h2>
-  <p>One 5.7K frame from a Panasonic GH7, in megabytes.</p>
-  <table class="bars">
-    <thead><tr><th scope="col">Mode</th><th scope="col">Size of one frame</th><th scope="col">Opens in</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">Uncompressed</th><td><i style="--mb:34.6"></i>35 MB</td><td>Any DNG software</td></tr>
-      <tr><th scope="row">Lossless, an exact copy</th><td><i style="--mb:18.8"></i>19 MB</td><td>Any DNG software</td></tr>
-      <tr><th scope="row">12-bit, the default</th><td><i style="--mb:14.5"></i>14.5 MB</td><td>Any DNG software</td></tr>
-      <tr class="source"><th scope="row">Your ProRes RAW clip</th><td><i style="--mb:6.8"></i>6.8 MB</td><td>Resolve 20.2 or later</td></tr>
-      <tr><th scope="row">Resolve only 8:1, soft detail</th><td><i style="--mb:3.2"></i>3.2 MB</td><td>DaVinci Resolve</td></tr>
-      <tr><th scope="row">Resolve only 16:1, softest</th><td><i style="--mb:1.6"></i>1.6 MB</td><td>DaVinci Resolve</td></tr>
-    </tbody>
-  </table>
-  <p><a href="COMPRESSION.html">Compare every mode</a></p>
-</section>
-
-<section class="cameras">
+<section class="split">
   <h2>Do you need it?</h2>
   <div>
-    <p>DaVinci Resolve 20.2 and later can open ProRes RAW by itself, so try that first. Convert when you use an older Resolve or other software that reads CinemaDNG, or when you want smaller raw files to keep.</p>
+    <p><b>Probably not, if you have DaVinci Resolve 20.2 or later.</b> It opens ProRes RAW by itself. Try that first.</p>
+    <p>The app is useful if:</p>
+    <ul>
+      <li>you are staying on an older version of Resolve;</li>
+      <li>you need CinemaDNG for other software;</li>
+      <li>you want raw files smaller than the originals and accept some quality loss.</li>
+    </ul>
   </div>
 </section>
 
-<section class="cameras">
-  <h2>Your camera can be next</h2>
+<section class="split">
+  <h2>What to know first</h2>
+  <ul>
+    <li><b>Files get bigger by default.</b> The standard mode takes about twice the space of the ProRes RAW clip.</li>
+    <li><b>The smallest files look softer.</b> The modes that go below the size of the original lose detail. The ones marked “Resolve only” do not open in other software.</li>
+    <li><b>Only two cameras are checked:</b> Panasonic GH7 and Sony A7S III. Clips from others may open too bright or too dark; you can correct that in the app.</li>
+    <li><b>GH7 clips open flat and grey in Resolve.</b> Resolve shows them as log, so they need a conversion to Rec.709.</li>
+    <li><b>The app is not signed.</b> macOS and Windows warn you the first time you open it.</li>
+    <li><b>Keep your original clips.</b></li>
+  </ul>
+</section>
+
+<section class="split">
+  <h2>File sizes</h2>
   <div>
-    <p><b>Panasonic LUMIX GH7</b> and <b>Sony A7S III</b> are checked on real clips. Other cameras that record ProRes RAW should convert too, but may open too bright or too dark. The app has an exposure setting for that.</p>
-    <p>I do not own all of these cameras, so I need sample clips. One or two seconds straight from the camera is enough.</p>
-    <p class="actions"><a class="button" href="https://github.com/mrvenv/prores-raw-to-dng-converter/issues/new/choose">Send a sample clip</a> <a href="https://github.com/mrvenv/prores-raw-to-dng-converter#cameras">See the camera list</a></p>
+    <p>Measured on one Panasonic GH7 clip, 5.7K, ISO 500. Other footage will differ.</p>
+    <table>
+      <thead><tr><th scope="col">Mode</th><th scope="col">One frame</th><th scope="col">Quality</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Original ProRes RAW</th><td>6.8 MB</td><td></td></tr>
+        <tr><th scope="row">Lossless</th><td>19 MB</td><td>Exact copy of the decoded raw data</td></tr>
+        <tr><th scope="row">12-bit, the default</th><td>14.5 MB</td><td>No visible difference expected</td></tr>
+        <tr><th scope="row">3:1</th><td>8.7 MB</td><td>Slight risk of banding</td></tr>
+        <tr><th scope="row">Up to 8:1</th><td>5.0 MB</td><td>May show banding in skies and gradients</td></tr>
+        <tr><th scope="row">Resolve only 8:1</th><td>3.2 MB</td><td>Visibly softer detail and grain</td></tr>
+      </tbody>
+    </table>
+    <p><a href="COMPRESSION.html">All modes</a></p>
+  </div>
+</section>
+
+<section class="split">
+  <h2>Sample clips wanted</h2>
+  <div>
+    <p>I do not own most of the cameras that record ProRes RAW, so I cannot check them myself. If you have one, a second or two straight from the camera helps.</p>
+    <p><a href="https://github.com/mrvenv/prores-raw-to-dng-converter/issues/new/choose">Send a clip through GitHub</a>. Issues there are public.</p>
   </div>
 </section>
 
