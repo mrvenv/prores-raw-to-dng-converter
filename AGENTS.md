@@ -179,7 +179,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `preview.go`         | Preview window: first frame, original against the chosen compression, zoom; its menus mirror the main window's |
 | `support.go`, `assets/` | The app's support strip: donation link and its animated logo                                   |
 | `docs/index.html`, `docs/_config.yml`, `docs/_layouts/`, `docs/site/` | GitHub Pages site: landing page, and the layout that shows `docs/*.md` (`CONTRIBUTING.md`, "Website") |
-| `docs/images/`       | Screenshots the docs show; `app.png` is retaken when the window changes                             |
+| `docs/images/`       | Screenshots the docs show; `app.png` (main window) and `preview.png` are retaken when their window changes |
 | `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-force`, `-version`)                |
 | `cmd/prrinfo/`       | Debug tool: prints `prrf` frame headers and the derived DNG colour tags; needs no ffmpeg            |
 | `Makefile`           | `build`, `test`, `ffmpeg` (bundled ffmpeg), `dist` (release archive for this platform), `clean`     |

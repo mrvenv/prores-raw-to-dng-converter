@@ -35,6 +35,8 @@ The app remembers the output folder and compression for next time.
 the left of the line is the original, on the right what the chosen compression
 leaves of it, with the size of one frame.
 
+![The preview window at 200%: the original left of the line, Resolve only 16:1 right of it](images/preview.png)
+
 - **Drag the line** to compare the two sides.
 - **Zoom to 100% or 200%** to judge detail and grain, and drag the picture to
   move around.

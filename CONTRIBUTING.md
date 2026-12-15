@@ -51,7 +51,7 @@ Open the pull request against `dev`. Before that:
 - `go vet ./...` and `go test -race ./...` pass;
 - a change to the conversion path is tried on a few frames of a real clip
   (`rawconv-cli -frames 5`);
-- docs match the new behaviour, including `docs/images/app.png` when the window
+- docs match the new behaviour, including the screenshots in `docs/images/` when a window
   changes;
 - no sample clips or converted frames are committed.
 
