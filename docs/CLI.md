@@ -1,45 +1,65 @@
 # Command line
 
-`rawconv-cli` does what the app does, for scripts and batch jobs. It ships
-with every release: in the `cli/` folder on macOS, next to the app on Windows
-and Linux.
+`rawconv-cli` converts clips from a terminal or a script, with the same results
+as the app.
 
 ```sh
-rawconv-cli [flags] clip.mov [more clips…]
+rawconv-cli [flags] clip.mov [clip2.mov ...]
+```
+
+It comes with every [release](https://github.com/mrvenv/prores-raw-to-dng-converter/releases):
+in the `cli/` folder on macOS, next to the app on Windows and Linux. Run it from
+that folder, for example as `./rawconv-cli`, and keep `ffmpeg` and `ffprobe`
+next to it.
+
+On macOS, allow the unsigned tools once, from the unzipped folder:
+
+```sh
+xattr -dr com.apple.quarantine cli
 ```
 
 ## Examples
 
 ```sh
-rawconv-cli -o ~/Movies/CinemaDNG clip.mov                  # 12bit, all frames, with audio
+# Default settings: 12-bit, all frames, with audio
+rawconv-cli -o ~/Movies/CinemaDNG clip.mov
+
+# Every clip in a folder, as small files for Resolve
 rawconv-cli -compression resolve-8:1 -o out /Volumes/CARD/*.mov
-rawconv-cli -compression lossless -o out clip.mov
-rawconv-cli -frames 48 -audio=false -o test clip.mov         # quick test of a setting
+
+# Try a setting on the first 48 frames, without audio
+rawconv-cli -frames 48 -audio=false -o test clip.mov
 ```
 
 ## Flags
 
+Flags go before the clips.
+
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-o` | current folder | Output folder |
-| `-compression` | `12bit` | `none`, `lossless`, `12bit`, `3:1`, `5:1`, `8:1`, `resolve-3:1`, `resolve-5:1`, `resolve-8:1`, `resolve-12:1`, `resolve-16:1`; see [COMPRESSION.md](COMPRESSION.md) |
-| `-frames` | all | Convert only the first N frames |
-| `-audio` | on | Save the audio as WAV; `-audio=false` to skip |
-| `-j` | automatic | How many frames are written in parallel |
+| `-o <folder>` | current folder | Output folder |
+| `-compression <mode>` | `12bit` | `none`, `lossless`, `12bit`, `3:1`, `5:1`, `8:1`, `resolve-3:1`, `resolve-5:1`, `resolve-8:1`, `resolve-12:1` or `resolve-16:1`; see [Compression](COMPRESSION.md) |
+| `-frames <n>` | all | Convert only the first `n` frames |
+| `-audio=false` | audio on | Do not save the audio |
+| `-j <n>` | automatic | How many frames to write in parallel |
 | `-version` | | Print the version and exit |
 
-While converting, the progress line shows frames done, frames per second,
-time so far and about how long is left (`120 / 450 · 6.1 fps · 0:20, ~0:54
-left`); each clip ends with `done: <frames> frames -> <folder> (<time>, <fps>
-fps)`. Before it starts, the log gives the estimated size of the clip's frames.
+## Output
 
-Output is the same as the app's: `<output>/<clip>_<mode>/<clip>_<mode>_000000.dng`
-(see [USAGE.md](USAGE.md#what-you-get)).
+Files are laid out [as in the app](USAGE.md#what-you-get). In folder and file
+names a ratio's `:` becomes `to`, so `resolve-8:1` writes
+`clip_resolve-8to1/clip_resolve-8to1_000000.dng`.
+
+While it works, the tool shows frames done, speed, time so far and time left:
+
+```
+120 / 450 · 6.1 fps · 0:20, ~0:54 left
+```
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Every clip converted |
-| `1` | At least one clip failed; the others were still converted |
-| `2` | Wrong usage: unknown flag or compression, no clips given |
+| `0` | Every clip was converted |
+| `1` | At least one clip failed (the others were still converted), or ffmpeg was not found |
+| `2` | Wrong usage: unknown flag or compression, or no clips given |

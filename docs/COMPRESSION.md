@@ -1,62 +1,48 @@
 # Compression
 
-Pick the mode in the app's **Compression** menu, or with `-compression` on
-the [command line](CLI.md). The mode's name also ends the output folder and frame names:
-`clip_12bit/clip_12bit_000000.dng`; a ratio's `:` is written `to`
-(`clip_resolve-8to1`).
+**Not sure? Keep JPEG 12-bit.** It looks like the original and is standard
+CinemaDNG. If you only work in DaVinci Resolve and want much smaller files, use
+**Resolve only: DCT 8:1**.
 
-## Which mode to choose
+## All modes
 
-| In the app | CLI name | Opens in | Quality | Size (5.7K frame) |
+| In the app | On the command line | Opens in | Quality | 5.7K frame |
 | --- | --- | --- | --- | --- |
-| Uncompressed (16-bit) | `none` | everything | original | 35 MB |
-| Lossless JPEG (16-bit) | `lossless` | everything | original, bit-exact | 18 MB |
-| JPEG 12-bit (visually lossless), default | `12bit` | everything | visually original | 13 MB |
-| JPEG 3:1, 5:1, 8:1 | `3:1`, `5:1`, `8:1` | everything | smooth areas may band on clean footage | 8 MB at 3:1 |
-| Resolve only: DCT 3:1 … 16:1 | `resolve-3:1` … `resolve-16:1` | **DaVinci Resolve only** | fine detail and grain soften first, colour holds | 4 MB at 8:1, 1.5 MB at 16:1 |
+| Uncompressed (16-bit) | `none` | Any DNG software | Exact copy | 35 MB |
+| Lossless JPEG (16-bit) | `lossless` | Any DNG software | Exact copy | 19 MB |
+| **JPEG 12-bit** (default) | `12bit` | Any DNG software | Visually lossless | 14.5 MB |
+| JPEG 3:1 | `3:1` | Any DNG software | Smooth areas may show banding | 8.7 MB |
+| JPEG 5:1 | `5:1` | Any DNG software | More risk of banding | 5.2 MB |
+| JPEG 8:1 | `8:1` | Any DNG software | Often stops before 8:1, see below | 5.0 MB |
+| Resolve only: DCT 3:1 | `resolve-3:1` | **Resolve only** | Slightly softer grain | 8.6 MB |
+| Resolve only: DCT 5:1 | `resolve-5:1` | **Resolve only** | Softer grain | 5.2 MB |
+| Resolve only: DCT 8:1 | `resolve-8:1` | **Resolve only** | Softer fine detail | 3.2 MB |
+| Resolve only: DCT 12:1 | `resolve-12:1` | **Resolve only** | Noticeably softer detail | 2.2 MB |
+| Resolve only: DCT 16:1 | `resolve-16:1` | **Resolve only** | Softest detail; colour still holds | 1.6 MB |
 
-* Grading in Resolve and want small files: a `resolve-*` mode. `resolve-8:1`
-  is the safe choice; `resolve-16:1` is about the size of other converters'
-  "7:1" and still keeps colour.
-* Need the files in other software too (Lightroom, Photoshop, After Effects,
-  macOS Preview): `12bit`, or `lossless` for an exact copy.
+Sizes were measured on one Panasonic GH7 clip (5728×3024, ISO 500). They grow
+with resolution, and noisy footage makes the lossless and 12-bit files larger.
 
-Sizes are averages over a Panasonic GH7 clip (5728x3024, ISO 500); they scale
-with resolution, and noisier footage compresses less in the lossless modes.
+## How the modes differ
 
-## Ratios
+**JPEG 3:1, 5:1 and 8:1** store fewer brightness steps. Too few steps cause
+banding and colour blotches in smooth areas, so the app stops at the clip's
+noise level even if it has not reached the ratio. The log tells you when that
+happens: the GH7 clip above stopped at 5.2:1 instead of 8:1.
 
-Ratios are against uncompressed 12-bit raw, the way camera makers quote
-"3:1". A ProRes RAW clip is already about 3–4:1 on that scale, so every mode
-from 3:1 up loses something against the source.
+**Resolve only (DCT)** compresses more like a photo JPEG, but on the raw sensor
+data. It gives up fine detail and grain first, and avoids banding.
 
-The setting for a ratio is picked once, on the clip's first frame, and used
-for the whole clip, so quality does not change from frame to frame.
+> [!WARNING]
+> The DNG standard does not allow this kind of compression for raw sensor data.
+> DaVinci Resolve reads it anyway. Other software, including macOS Preview,
+> Lightroom and Photoshop, shows black frames. Keep the source clip.
 
-## `3:1`, `5:1`, `8:1`
+## What the ratios mean
 
-These keep the standard DNG format by storing fewer brightness steps. They
-never go coarser than the clip's own noise, because that is where smooth
-areas start to band and pick up colour blotches. On clean footage that limit
-comes first: the log says which ratio was reached (on a GH7 at ISO 500, 8:1
-stops near 5:1). For higher ratios use a `resolve-*` mode.
+Ratios compare the result with uncompressed 12-bit raw, as camera makers do. A
+ProRes RAW clip is already at about 3:1 to 4:1 on that scale, so every mode with
+a ratio in its name loses some quality against the source.
 
-## `resolve-*` modes
-
-These store frames with lossy JPEG compression, like a photo JPEG but on the
-raw sensor data. The loss goes into fine detail and grain rather than
-banding, so colour holds even at 16:1.
-
-**They only work in DaVinci Resolve.** The DNG standard allows this kind of
-compression only for already-debayered images; Resolve reads it on raw
-sensor data anyway, other software does not. In macOS, Lightroom, Photoshop
-and most other apps these frames look black. Keep the source clip or convert
-again with another mode if you need the files elsewhere.
-
-## Exposure
-
-Frames carry the clip's exposure, so on a
-[fully supported camera](../README.md#cameras) they open in Resolve at the
-same brightness as the ProRes RAW source; on other cameras check it and
-adjust Exposure in Resolve's Camera Raw settings if needed. macOS previews ignore that setting and
-can look darker or brighter; judge exposure in Resolve.
+The setting is chosen on the first frame and used for the whole clip, so quality
+does not flicker.

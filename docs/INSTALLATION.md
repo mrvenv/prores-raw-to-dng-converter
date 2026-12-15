@@ -1,62 +1,72 @@
 # Installation
 
 Download the archive for your system from the
-[Releases page](https://github.com/mrvenv/prores-raw-to-dng-converter/releases) on GitHub. Every
-archive includes everything rawconv needs, ffmpeg too: there is nothing else
-to install. Versions marked *Pre-release* are betas.
+[Releases page](https://github.com/mrvenv/prores-raw-to-dng-converter/releases).
+Everything is inside, ffmpeg included. Versions marked *Pre-release* are betas.
 
 | System | Archive |
 | --- | --- |
-| macOS, Apple silicon (M1 and later) | `rawconv-<version>-macos-arm64.zip` |
-| macOS, Intel | `rawconv-<version>-macos-amd64.zip` |
-| Windows 10/11, 64-bit | `rawconv-<version>-windows-amd64.zip` |
+| macOS 12 or later, Apple silicon (M1 and newer) | `rawconv-<version>-macos-arm64.zip` |
+| macOS 12 or later, Intel | `rawconv-<version>-macos-amd64.zip` |
+| Windows 10 or 11, 64-bit | `rawconv-<version>-windows-amd64.zip` |
 | Linux, 64-bit | `rawconv-<version>-linux-amd64.tar.xz` |
+
+The app is not signed, so macOS and Windows warn you the first time you open
+it. The steps below get you past that once.
 
 ## macOS
 
-Requires macOS 12 Monterey or later.
-
-1. Unzip the archive.
-2. Move **ProRes Raw to DNG Converter.app** to Applications.
-3. The app is not signed by Apple, so the first launch is blocked ("damaged"
-   or "cannot be opened"). Either right-click the app → **Open** → **Open**,
-   or run once in Terminal:
+1. Unzip the archive and move **ProRes Raw to DNG Converter.app** to
+   **Applications**.
+2. Open **Terminal**, paste this line and press Return:
 
    ```sh
    xattr -dr com.apple.quarantine "/Applications/ProRes Raw to DNG Converter.app"
    ```
 
-The `cli/` folder holds the command-line tool, see [CLI.md](CLI.md). The app
-does not need it.
+3. Open the app as usual.
+
+**Without Terminal:** try to open the app and close the warning. Then go to
+**System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+If macOS says the app is damaged, use the Terminal line.
+
+The `cli/` folder holds the [command-line tool](CLI.md). The app does not need
+it.
 
 ## Windows
 
-1. Unzip the archive to a folder of its own. Keep the files together: the app
-   finds `ffmpeg.exe` next to it.
-2. Start **ProRes Raw to DNG Converter.exe**. The app is not signed, so Windows may show
-   "Windows protected your PC": click **More info** → **Run anyway**.
+1. Unzip the archive into its own folder and keep the files together: the app
+   needs the `ffmpeg.exe` and `ffprobe.exe` next to it.
+2. Open **ProRes Raw to DNG Converter.exe**. If you see *Windows protected your
+   PC*, click **More info → Run anyway**.
 
 ## Linux
 
-1. Unpack: `tar -xJf rawconv-<version>-linux-amd64.tar.xz`
-2. Run `./rawconv` from the unpacked folder. Keep the files together: the app
-   finds `ffmpeg` next to it.
-
-The app needs a desktop with OpenGL (any usual X11 or Wayland desktop).
-
-## Checking the download
-
-`SHA256SUMS.txt` on the [release page](https://github.com/mrvenv/prores-raw-to-dng-converter/releases) lists a checksum for every archive:
+Unpack the archive, keep the files together and start the app:
 
 ```sh
-shasum -a 256 rawconv-<version>-macos-arm64.zip   # Linux: sha256sum
+tar -xJf rawconv-<version>-linux-amd64.tar.xz
+cd rawconv-<version>-linux-amd64
+./rawconv
 ```
 
-## Updating and uninstalling
+You need a desktop with OpenGL, on X11 or Wayland.
 
-To update, download the new version from the
-[Releases page](https://github.com/mrvenv/prores-raw-to-dng-converter/releases) and replace the old app or folder. To
-uninstall, delete it. The app remembers your output folder and compression in
-the system's app preferences; they do no harm if left behind.
+## Check the download (optional)
 
-Next: [converting clips](USAGE.md).
+Compare the archive's checksum with `SHA256SUMS.txt` on the release page:
+
+| System | Command |
+| --- | --- |
+| macOS | `shasum -a 256 <archive>` |
+| Windows (PowerShell) | `Get-FileHash <archive>` |
+| Linux | `sha256sum <archive>` |
+
+## Update or uninstall
+
+- **Update:** download the new version and replace the old app or folder. On
+  macOS and Windows the first-launch step is needed again.
+- **Uninstall:** delete the app or folder. Only a small settings file with your
+  output folder and compression stays behind.
+
+**Next:** [convert your first clip](USAGE.md).

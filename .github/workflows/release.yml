@@ -162,7 +162,7 @@ jobs:
             Every archive bundles ffmpeg; nothing else needs installing.
 
             **macOS:** the app is not signed. After unzipping, run
-            `xattr -dr com.apple.quarantine "ProRes Raw to DNG Converter.app"` once, or open it with right-click → Open.
+            `xattr -dr com.apple.quarantine "ProRes Raw to DNG Converter.app"` once, or try to open it and then click Open Anyway in System Settings → Privacy & Security.
         run: |
           flags=()
           if [[ "$PRERELEASE" == "true" ]]; then

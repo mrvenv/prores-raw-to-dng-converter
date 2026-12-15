@@ -1,117 +1,85 @@
 # Converting clips
 
-How to turn ProRes RAW clips into CinemaDNG with the **ProRes Raw to DNG Converter** app
-and open them in DaVinci Resolve. Not installed yet? See
-[INSTALLATION.md](INSTALLATION.md).
+From ProRes RAW clips to CinemaDNG in DaVinci Resolve. If the app is not
+installed yet, start with [Installation](INSTALLATION.md).
 
-## The window
+![The app window during a conversion](images/app.png)
 
-```
-┌──────────────────────────────────────────────────────────┐
-│ ffmpeg: …/ffmpeg  (8.0)                                  │  ← ready
-│ [Add clips…] [Add folder…] [Clear]                       │
-│ ┌──────────────────────────────────────────────────────┐ │
-│ │ A001_C003.mov   12 / 240 · 6.1 fps · 0:02, ~0:37 left │ │  ← clip list
-│ │ ████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  │ │
-│ │ A001_C004.mov                                queued  │ │
-│ └──────────────────────────────────────────────────────┘ │
-│ Output: [~/Movies/CinemaDNG                  ] [Choose…] │
-│ [✓] Extract audio (WAV)  Compression: [JPEG 12-bit ▾]    │
-│ Total ≈ 6.2 GB for 12 clips                              │
-│                                       [Cancel] [Convert] │
-│ ██████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  │  ← all clips
-│ log…                                                     │
-│ ──────────────────────────────────────────────────────── │
-│         Free and open source. … buy me a coffee          │  ← support link
-└──────────────────────────────────────────────────────────┘
-```
+## Convert
 
-## Step by step
+1. **Add clips.** Drop `.mov` or `.mp4` files or whole folders onto the window,
+   or use **Add clips…** and **Add folder…**. Subfolders are searched too, so
+   you can drop a whole card.
+2. **Choose the output folder.** The default is `Movies/CinemaDNG` in your home
+   folder.
+3. **Choose the compression.** **JPEG 12-bit** is a good default.
+   [Compression](COMPRESSION.md) explains the others. The line below the menu
+   estimates how much space the whole list will take.
+4. **Keep or skip the audio** with **Extract audio (WAV)**.
+5. **Press Convert.** Each clip has its own progress bar; the one below the
+   estimate covers the whole list.
 
-1. **Add clips.** Drag `.mov` files or whole folders onto the window, or use
-   **Add clips…** / **Add folder…**. Folders are searched with all their
-   subfolders, so you can drop a whole card. A clip added twice appears once.
-   **Clear** empties the list.
-2. **Choose the output folder.** Type it or press **Choose…**. The default is
-   `Movies/CinemaDNG` in your home folder; it is created if it does not exist.
-3. **Choose the compression.** `JPEG 12-bit (visually lossless)` is the
-   default and opens everywhere. For much smaller files that only DaVinci
-   Resolve opens, pick a `Resolve only: DCT …` mode. What each mode means:
-   [COMPRESSION.md](COMPRESSION.md). Next to the menu, **Total ≈ … for N
-   clips** is about how much space the whole list will take in the chosen
-   mode, all clips together; it updates as clips are added. It is an estimate: lossless modes vary with the footage,
-   and `3:1`/`5:1`/`8:1` can come out larger on clean footage.
-4. **Audio.** With **Extract audio (WAV)** on, the clip's sound is saved next
-   to the frames.
-5. Press **Convert**. Each clip shows frames done, speed in frames per
-   second, time so far and about how long is left, with a bar; the bottom
-   bar is the whole list. The log says how long each clip and the whole list
-   took. **Cancel** stops the conversion; frames already
-   written stay on disk.
-
-The output folder and the compression are remembered for next time.
+**Cancel** stops the conversion and leaves the frames already written on disk.
+The app remembers the output folder and compression for next time.
 
 ## What you get
 
-For a clip `A001_C003.mov` converted with `JPEG 12-bit`:
+Each clip gets its own folder. `A001_C003.mov` converted with JPEG 12-bit
+becomes:
 
 ```
 Movies/CinemaDNG/
 └── A001_C003_12bit/
-    ├── A001_C003_12bit_000000.dng
+    ├── A001_C003_12bit_000000.dng    one file per frame
     ├── A001_C003_12bit_000001.dng
     ├── …
-    ├── A001_C003_12bit.wav
-    └── metadata.json
+    ├── A001_C003_12bit.wav           audio
+    └── metadata.json                 tags from the source clip
 ```
 
-The folder name ends with the compression (`_12bit`, `_3to1`,
-`_resolve-8to1`, …), so converting the same clip with another mode makes a
-second folder next to the first instead of overwriting it. Converting again
-with the same mode writes over that folder's frames.
+`metadata.json` is for reference; you do not need it to edit.
 
-`metadata.json` keeps everything the source clip said about itself: camera,
-recorder, lens settings, dates. You do not need it to edit.
+## Convert again
 
-## Converting again
+**Convert** always converts the whole list, finished clips included.
 
-Press **Convert** again at any time: the whole list is converted again with
-the current settings, finished clips included. To compare modes, convert
-once, change the compression, and convert again.
+- **Another compression** makes a new folder, so you can compare versions side
+  by side.
+- **The same compression** overwrites the frames in the existing folder.
 
 ## Opening in DaVinci Resolve
 
-1. In the **Media** page, browse to the output folder and open the clip's
-   folder: Resolve shows the frames as one clip.
-2. Add it to the media pool. Timecode, frame rate and audio come along.
-3. Leave the clip's Camera Raw settings **As shot**: on a
-   [fully supported camera](../README.md#cameras) white balance, colour and
-   exposure then match the ProRes RAW source. On other cameras, if the image
-   is brighter or darker than the source, set **Decode Using** to **Clip**
-   and adjust **Exposure**.
+1. In the **Media** page, go to the output folder and open the clip's folder.
+   Resolve shows the frames as one clip.
+2. Add it to the media pool.
+3. Leave its Camera Raw settings at **As shot**. On a
+   [checked camera](../README.md#cameras), it matches the ProRes RAW source.
 
-If Resolve still shows old frames after converting again into the same
-folder, remove the clip from the media pool and import it again.
+**Too bright or too dark?** This can happen with cameras that are not checked
+yet. In the Camera Raw settings, set **Decode Using** to **Clip** and adjust
+**Exposure**. Please also
+[tell us](https://github.com/mrvenv/prores-raw-to-dng-converter/issues) which
+camera it was.
 
-## The log
+## Troubleshooting
 
-The box at the bottom says what happens to each clip: camera, ISO and shutter,
-the compression reached, and the result. Things to look for:
+| What you see | What to do |
+| --- | --- |
+| Frames are black in Finder, Preview or a photo app | Expected with the **Resolve only** modes. For other software, convert with **JPEG 12-bit**. |
+| Frames are darker or brighter in Finder or Preview than in Resolve | Judge exposure in Resolve: macOS previews ignore the clip's exposure setting. |
+| Resolve still shows old frames after you converted again | Remove the clip from the media pool and import it again. |
+| Conversion is slow | Raw video is heavy: expect about 3–5 frames per second at 5.7K on a 2019 Intel laptop. Test settings on a short clip first. |
+
+### Messages in the app
 
 | Message | Meaning |
 | --- | --- |
-| `⚠ ffmpeg with ProRes RAW support (8.0+) not found` at the top | The app cannot find its ffmpeg: keep the app's files together, or reinstall. **Convert** stays off until it is found. |
-| `warning: 8:1 would posterise this clip; stopping at its noise floor, about 5.2:1` | A `3:1`/`5:1`/`8:1` mode stopped short of its ratio to avoid banding on clean footage. Use a `Resolve only` mode for higher ratios. |
-| `warning: the clip has no white balance; using auto white balance` | The camera or recorder wrote no white balance, so it was estimated from the first frame. Check it in Resolve and adjust **Color Temp** / **Tint** if needed. |
-| `warning: the clip has no exposure gain; using auto exposure (+0.40 stops)` | The clip carries no exposure, so it was estimated from the first frame. Brightness may differ from the source; adjust **Exposure** in Resolve if needed. |
-| `ERROR <clip>: …` | The clip failed; the rest of the list still converts. Often: not ProRes RAW, or the disk is full. |
-| `skip <path>: …` | A dropped file or folder could not be read. |
+| `⚠ ffmpeg with ProRes RAW support (8.0+) not found` | The app cannot find the ffmpeg it came with. Keep its files together or install it again. |
+| `warning: 8:1 would posterise this clip; stopping at its noise floor, about 5.2:1` | The app stopped at a lower ratio to avoid banding. For smaller files, use a **Resolve only** mode. |
+| `warning: the clip has no white balance; using auto white balance` | White balance was estimated from the first frame. Check **Color Temp** and **Tint** in Resolve. |
+| `warning: the clip has no exposure gain; using auto exposure` | Exposure was estimated from the first frame. Check **Exposure** in Resolve. |
+| `ERROR <clip>: …` | This clip failed; the others still convert. Often the clip is not ProRes RAW, or the disk is full. |
+| `skip <path>: …` | This file or folder could not be read. |
 
-## Tips
-
-* Converting is heavy: about 6 frames per second for 5.7K on a laptop. Try a
-  short clip first when you change settings.
-* `resolve-*` frames look black in Finder, Preview and photo apps. That is
-  expected; they are for Resolve only.
-* Finder and Preview ignore the DNG exposure, so frames can look darker there
-  than in Resolve. Judge exposure in Resolve.
+Still stuck? [Open an issue](https://github.com/mrvenv/prores-raw-to-dng-converter/issues)
+and paste the log from the bottom of the window.

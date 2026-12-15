@@ -176,6 +176,8 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | Path                 | What it is                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | `main.go`            | Desktop app: clip list, drag and drop, output folder, progress, log                                 |
+| `support.go`, `assets/` | The app's support strip: donation link and its animated logo                                   |
+| `docs/images/`       | Screenshots the docs show; `app.png` is retaken when the window changes                             |
 | `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-audio`, `-frames`, `-j`, `-compression`, `-version`)                |
 | `cmd/prrinfo/`       | Debug tool: prints `prrf` frame headers and the derived DNG colour tags; needs no ffmpeg            |
 | `Makefile`           | `build`, `test`, `ffmpeg` (bundled ffmpeg), `dist` (release archive for this platform), `clean`     |
@@ -227,8 +229,8 @@ No README files next to code. When a feature gets a user doc, add it here.
 | -------------------------------------- | -------------------------------------------------------------- |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Building, layout, conversion and compression internals, versioning and releases, the bundled ffmpeg |
 | [`docs/INSTALLATION.md`](docs/INSTALLATION.md) | Download per platform, first launch of the unsigned app, updating |
-| [`docs/USAGE.md`](docs/USAGE.md) | The desktop app step by step, output layout, opening in Resolve, log messages |
-| [`docs/COMPRESSION.md`](docs/COMPRESSION.md) | Which compression mode to choose, ratios, Resolve-only modes, exposure |
+| [`docs/USAGE.md`](docs/USAGE.md) | The desktop app step by step, output layout, opening in Resolve, troubleshooting and log messages |
+| [`docs/COMPRESSION.md`](docs/COMPRESSION.md) | Which compression mode to choose, file sizes, ratios, Resolve-only modes |
 | [`docs/CLI.md`](docs/CLI.md) | `rawconv-cli` flags, examples, exit codes |
 
 # Examples

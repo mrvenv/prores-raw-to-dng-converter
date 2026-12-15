@@ -1,9 +1,19 @@
 # Contributing
 
-Everything a contributor needs: building, the code layout, how conversion and
-compression work inside, and how releases are made. User documentation is the
-[README](README.md) and [docs/](docs/). Coding rules and the working procedure
-are in [AGENTS.md](AGENTS.md); they apply to people as much as to agents.
+Thank you for helping. You do not need to write code: a short ProRes RAW clip
+from a [camera that is not checked yet](README.md#cameras), or a bug report with
+the app's log, is just as useful. Send either through
+[Issues](https://github.com/mrvenv/prores-raw-to-dng-converter/issues).
+
+The rest of this file is for working on the code. The coding rules are in
+[AGENTS.md](AGENTS.md) and apply to people and coding agents alike.
+
+- [Building](#building)
+- [Sending a change](#sending-a-change)
+- [Layout](#layout)
+- [How a conversion works](#how-a-conversion-works)
+- [Compression internals](#compression-internals)
+- [Releasing](#releasing)
 
 ## Building
 
@@ -32,26 +42,34 @@ Every ffmpeg and ffprobe process is started with `ffmpeg.Command`, never
 `CREATE_NO_WINDOW`: the GUI is a windowed app without a console, so Windows
 would otherwise open a terminal window for each ffmpeg a conversion runs.
 
-Before sending a change: `gofmt -l .` prints nothing, `go vet ./...` and
-`go test -race ./...` pass, and a change to the conversion path is tried on a
-few frames of a real clip (`rawconv-cli -frames 5`). Sample clips and output
-are never committed.
+## Sending a change
+
+Open the pull request against `dev`. Before that:
+
+- `gofmt -l .` prints nothing;
+- `go vet ./...` and `go test -race ./...` pass;
+- a change to the conversion path is tried on a few frames of a real clip
+  (`rawconv-cli -frames 5`);
+- docs match the new behaviour, including `docs/images/app.png` when the window
+  changes;
+- no sample clips or converted frames are committed.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
 | `main.go` | Desktop app (Fyne): clip list, drag and drop, output folder, progress, log |
+| `support.go`, `assets/` | The app's support strip and its animated logo |
 | `cmd/rawconv-cli` | Command-line converter |
 | `cmd/prrinfo` | Debug tool: ProRes RAW frame headers and the DNG colour tags derived from them |
-| `internal/convert` | The pipeline; `color.go` colour matrices and exposure, `meta.go` camera metadata and `metadata.json` |
+| `internal/convert` | The pipeline; `color.go` colour matrices and exposure, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json` |
 | `internal/prr` | ProRes RAW frame header (`prrf` packet) parser |
 | `internal/dng` | CinemaDNG writer; `tiles.go` lossless and curve modes, `dct.go` the Resolve modes |
 | `internal/ljpeg` | Lossless JPEG (T.81 SOF3) codec |
 | `internal/dctjpeg` | 12-bit DCT JPEG (T.81 SOF1) codec |
 | `internal/jpegbits` | What both JPEG codecs share: markers, Huffman tables, bit I/O |
 | `internal/timecode` | SMPTE timecode and its DNG BCD encoding |
-| `internal/ffmpeg` | Finding ffmpeg/ffprobe and probing clips |
+| `internal/ffmpeg` | Finding ffmpeg/ffprobe, probing clips and running the streams a conversion reads |
 | `internal/version` | The version linked in at build time |
 
 ## How a conversion works
@@ -170,7 +188,8 @@ cross-compiled. ffmpeg sits where `ffmpeg.Find` looks for it: next to the
 executable, or in `../Resources` of the app bundle.
 
 The macOS app is not signed or notarized; the release notes tell users to run
-`xattr -dr com.apple.quarantine "ProRes Raw to DNG Converter.app"` once.
+`xattr -dr com.apple.quarantine "ProRes Raw to DNG Converter.app"` once. The
+full steps are in [docs/INSTALLATION.md](docs/INSTALLATION.md#macos).
 
 ### Bundled ffmpeg
 
