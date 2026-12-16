@@ -94,14 +94,15 @@ Frames are paired by index and written by a worker pool.
 Colour: the header's camera→XYZ matrix is inverted into `ColorMatrix1`,
 `AsShotNeutral` is the inverse white balance, and `BaselineExposure` is
 `log2(gain)`. That is how Apple applies the gain: its own render of a GH7 and
-an A7S III clip measures within 0.15 stops of it. macOS ignores
-`BaselineExposure`, so exposure can only be checked in Resolve.
+an A7S III clip measures within 0.15 stops of it. Judge
+exposure in Resolve: other software, Finder's Quick Look included, does not add
+what Resolve adds to some cameras, so it shows GH7 frames about 4 stops dark.
 
 Resolve treats some cameras differently. It recognises a Panasonic GH7 by the
 camera name in the DNG, decodes it to a log image and adds about 4 stops.
 `cameraExposureOffsets` (`exposure.go`) holds the stops to add per checked
 camera, -4 for the GH7; any other camera gets `standardExposureOffset`, 0. The
-user's `Options.ExposureOffset` applies only to those other cameras. To check a new camera, convert a
+user's `Options.ExposureOffset` is added on top. To check a new camera, convert a
 frame, change its camera name and open both in Resolve: if one is flat and the
 other is not, Resolve treats the camera specially and it needs an offset.
 
@@ -127,9 +128,11 @@ so a release that changes the output converts again; `go run` builds all count a
 `Preview.Restore` compresses it exactly as a conversion would and `dng.Restore`
 undoes it, so the picture shows the real loss. `Preview.Render` draws only the
 visible part: averaged CFA quads when zoomed out, bilinear demosaicing at 100% and
-more, then the header's matrix, white balance and `log2(gain)` to sRGB. On the GH7
-and Sony samples it looks like Apple's own thumbnail. The per-camera exposure
-offset is left out, because it only makes up for what Resolve adds.
+more, then the header's matrix, white balance and `log2(gain)` to sRGB. Midtones
+match Apple's own thumbnail within 0.2 stops on the GH7 and Sony samples.
+Highlights above display white are compressed, not cut off (`shoulder`), so white
+means the sensor clipped. The per-camera exposure offset is left out, because it
+only makes up for what Resolve adds.
 
 ## Compression internals
 

@@ -20,7 +20,7 @@ func TestExposureOffsets(t *testing.T) {
 		want   float64
 	}{
 		{"GH7", gh7Camera, gh7Header.Gain, 0, gh7BaselineExposure - 4},
-		{"GH7 ignores a user offset", gh7Camera, gh7Header.Gain, 1.5, gh7BaselineExposure - 4},
+		{"GH7 with a user offset", gh7Camera, gh7Header.Gain, 1.5, gh7BaselineExposure - 2.5},
 		{"A7S III", CameraInfo{Make: "Sony", Model: "ILCE-7SM3"}, a7s3Gain, 0, a7s3Exposure},
 		{"unknown camera", CameraInfo{}, a7s3Gain, 0, a7s3Exposure},
 		{"unknown camera with a user offset", CameraInfo{}, a7s3Gain, -1, a7s3Exposure - 1},
@@ -49,10 +49,10 @@ func TestExposureSummary(t *testing.T) {
 	if got := exposureSummary(gh7Camera, 0); !strings.Contains(got, "-4.0 stops (set for Panasonic DC-GH7)") || strings.Contains(got, "your") {
 		t.Errorf("GH7: %q", got)
 	}
-	if got := exposureSummary(gh7Camera, 1); !strings.Contains(got, "-4.0 stops") || !strings.Contains(got, "for other cameras") {
+	if got := exposureSummary(gh7Camera, 1); !strings.Contains(got, "-3.0 stops (set for Panasonic DC-GH7; your setting adds +1.0)") {
 		t.Errorf("GH7 with a user offset: %q", got)
 	}
-	if got := exposureSummary(CameraInfo{}, 0.5); !strings.Contains(got, "+0.5 stops (your setting)") {
+	if got := exposureSummary(CameraInfo{}, 0.5); !strings.Contains(got, "+0.5 stops (standard, this camera is not checked yet; your setting adds +0.5)") {
 		t.Errorf("unknown camera: %q", got)
 	}
 }

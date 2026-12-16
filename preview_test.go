@@ -96,9 +96,6 @@ func TestPreviewFollowsMainWindowAndBack(t *testing.T) {
 	u.compression.SetSelected(dng.Uncompressed.Label())
 	expectResult(t, p, dng.Uncompressed)
 
-	if p.exposure.Disabled() {
-		t.Error("exposure is off for an unknown camera")
-	}
 	p.exposure.SetSelected(exposureText(2))
 	if u.exposure.Selected != exposureText(2) || p.view.view.ExposureOffset != 2 {
 		t.Errorf("main window %q, picture %v, want +2", u.exposure.Selected, p.view.view.ExposureOffset)
@@ -109,14 +106,11 @@ func TestPreviewFollowsMainWindowAndBack(t *testing.T) {
 	}
 }
 
-func TestPreviewOfCheckedCamera(t *testing.T) {
+func TestPreviewExposureOfCheckedCamera(t *testing.T) {
 	u, p := openTestPreview(t, "Panasonic", "DC-GH7")
-	u.exposure.SetSelected(exposureText(2)) // for another clip in the list
-	if !p.exposure.Disabled() || p.exposure.Selected != exposureAuto || p.view.view.ExposureOffset != 0 {
-		t.Errorf("disabled %v, %q, picture %v, want automatic", p.exposure.Disabled(), p.exposure.Selected, p.view.view.ExposureOffset)
-	}
-	if u.exposure.Selected != exposureText(2) {
-		t.Errorf("the preview changed the main window to %q", u.exposure.Selected)
+	u.exposure.SetSelected(exposureText(2))
+	if p.exposure.Disabled() || p.exposure.Selected != exposureText(2) || p.view.view.ExposureOffset != 2 {
+		t.Errorf("disabled %v, %q, picture %v, want +2", p.exposure.Disabled(), p.exposure.Selected, p.view.view.ExposureOffset)
 	}
 }
 

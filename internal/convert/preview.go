@@ -19,7 +19,6 @@ type Preview struct {
 	fw    frameWriter
 	first job
 	color ColorInfo
-	known bool
 }
 
 // LoadPreview reads the first frame of input.
@@ -39,7 +38,7 @@ func LoadPreview(ctx context.Context, src Source, input string) (*Preview, error
 	fw.measureColor(first)
 	// The camera's own offset is left out: it makes up for what Resolve adds
 	// to that camera, and the preview adds nothing.
-	return &Preview{fw: fw, first: first, color: ColorFromHeader(first.hdr, fw.auto), known: KnownExposure(probe)}, nil
+	return &Preview{fw: fw, first: first, color: ColorFromHeader(first.hdr, fw.auto)}, nil
 }
 
 // readFirstFrame reads one packet and the frame decoded from it.
@@ -76,10 +75,6 @@ func readFrame(packets, decoded io.Reader) (job, error) {
 	}
 	return job{buf: buf, hdr: hdr}, nil
 }
-
-// KnownExposure reports whether the clip's camera is a checked one, so a
-// user's exposure offset does not apply to it.
-func (p *Preview) KnownExposure() bool { return p.known }
 
 // Restore compresses the frame with c, calibrated as a conversion would,
 // and returns what is left of it.

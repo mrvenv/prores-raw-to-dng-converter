@@ -185,10 +185,9 @@ type ui struct {
 	// compression offers dng.Compressions by Label; the choice persists
 	// under prefCompression as the mode's String.
 	compression *widget.Select
-	// exposure offers exposureStops for clips from cameras the app does not
-	// recognise; it is off while there are none. The choice is not
-	// remembered: it suits the clips at hand and would spoil the next ones
-	// unnoticed.
+	// exposure offers exposureStops, added to the automatic exposure of
+	// every clip. The choice is not remembered: it suits the clips at hand
+	// and would spoil the next ones unnoticed.
 	exposure *widget.Select
 	// estimate shows the expected size of the whole list in the chosen
 	// compression.
@@ -258,7 +257,6 @@ func (u *ui) build() {
 		u.mu.Unlock()
 		u.refreshList()
 		u.updateEstimate()
-		u.updateExposure()
 	})
 
 	u.outDir = widget.NewEntry()
@@ -295,7 +293,7 @@ func (u *ui) build() {
 
 	u.exposure = widget.NewSelect(exposureLabels(), func(string) { u.syncPreview() })
 	u.exposure.PlaceHolder = widestLabel(u.exposure.Options)
-	u.updateExposure()
+	u.exposure.SetSelected(exposureAuto)
 
 	u.start = widget.NewButton(convertLabel, u.run)
 	u.start.Importance = widget.HighImportance
@@ -337,23 +335,6 @@ func (u *ui) build() {
 		u.refreshList()
 		u.probeClips()
 	})
-}
-
-// updateExposure lets the user choose an exposure only while the list has a
-// clip from a camera the app does not recognise; otherwise it is back to
-// automatic. Call it on the UI thread.
-func (u *ui) updateExposure() {
-	u.mu.Lock()
-	adjustable := slices.ContainsFunc(u.clips, func(c *clip) bool {
-		return c.probe != nil && !convert.KnownExposure(*c.probe)
-	})
-	u.mu.Unlock()
-	if adjustable {
-		u.exposure.Enable()
-		return
-	}
-	u.exposure.SetSelected(exposureAuto)
-	u.exposure.Disable()
 }
 
 // syncPreview passes the menus' choices on to the open preview.
@@ -465,10 +446,7 @@ func (u *ui) probeClips() {
 			u.mu.Lock()
 			c.probe = &p
 			u.mu.Unlock()
-			fyne.Do(func() {
-				u.updateEstimate()
-				u.updateExposure()
-			})
+			fyne.Do(u.updateEstimate)
 		}
 	}()
 }

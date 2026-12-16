@@ -38,8 +38,8 @@ Resolve's Camera Raw panel.
   compression, up to 200%.
 - **Pick up where you left off.** Finished clips are skipped, and the app warns
   when the disk is too small.
-- **Right exposure, with a manual override.** Checked cameras are recognised; for
-  the rest there is an exposure menu.
+- **Right exposure, with a manual override.** Checked cameras are set
+  automatically, and you can make any clip brighter or darker.
 - **Scriptable.** `rawconv-cli` does the same job from a terminal.
 
 ## Download

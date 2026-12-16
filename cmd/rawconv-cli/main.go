@@ -39,7 +39,7 @@ func main() {
 	workers := flag.Int("j", 0, "parallel DNG writers (0 = auto)")
 	compressionName := flag.String("compression", dng.LosslessJPEG12.String(),
 		"DNG compression: none, lossless (16-bit lossless JPEG), 12bit (visually lossless), 3:1, 5:1, 8:1, or resolve-3:1 ... resolve-16:1 (lossy DCT, DaVinci Resolve only)")
-	exposure := flag.Float64("exposure", 0, fmt.Sprintf("make clips from cameras rawconv does not recognise brighter (+) or darker (-), in stops, -%d to %d", convert.MaxExposureOffset, convert.MaxExposureOffset))
+	exposure := flag.Float64("exposure", 0, fmt.Sprintf("make clips brighter (+) or darker (-) than the automatic exposure, in stops, -%d to %d", convert.MaxExposureOffset, convert.MaxExposureOffset))
 	force := flag.Bool("force", false, "convert again even if the clip is already converted with the same settings")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, usageLine)

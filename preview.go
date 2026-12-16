@@ -120,7 +120,6 @@ func newPreviewWindow(u *ui, path string, cancel context.CancelFunc) *previewWin
 	p.note.Truncation = fyne.TextTruncateEllipsis
 	p.compression = mirrorSelect(u.compression)
 	p.exposure = mirrorSelect(u.exposure)
-	p.exposure.Disable() // until the camera is known
 
 	labels := make([]string, len(previewZooms))
 	for i, z := range previewZooms {
@@ -174,12 +173,6 @@ func (p *previewWindow) loaded(preview *convert.Preview, err error) {
 	}
 	p.preview = preview
 	p.note.SetText(previewNote)
-	if preview.KnownExposure() {
-		p.exposure.OnChanged = nil // this camera's setting is not the list's
-		p.exposure.SetSelected(exposureAuto)
-	} else {
-		p.exposure.Enable()
-	}
 	p.view.setPreview(preview)
 	p.follow()
 }
@@ -194,9 +187,6 @@ func (p *previewWindow) follow() {
 	}
 	if p.calculated != p.compression.Selected {
 		p.calculate()
-	}
-	if p.preview.KnownExposure() {
-		return // the user's exposure does not apply to this camera
 	}
 	if p.exposure.Selected != p.u.exposure.Selected {
 		p.exposure.SetSelected(p.u.exposure.Selected)

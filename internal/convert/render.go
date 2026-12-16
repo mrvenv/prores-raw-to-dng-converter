@@ -26,29 +26,87 @@ type View struct {
 
 // Display settings.
 const (
-	// toneSteps is the size of the linear-to-sRGB table: fine enough that
-	// a step near black, where sRGB is steepest, is under one 8-bit code.
+	// toneSteps is the size of the tone table, which is indexed by the
+	// square root of the light: fine steps near black, where the eye and
+	// sRGB need them.
 	toneSteps = 1 << 14
+	// shoulderStart is the linear light, 1 being display white, above which
+	// highlights are compressed instead of cut off.
+	shoulderStart = 0.4
 	// maxQuadsAveraged bounds the quads averaged per side of a picture
 	// pixel; more costs time and is not visible.
 	maxQuadsAveraged = 3
 	opaque           = 0xff
 )
 
-// srgbTone maps linear light (0..toneSteps-1) to an sRGB code (IEC 61966-2-1).
-var srgbTone = sync.OnceValue(func() *[toneSteps]uint8 {
-	var t [toneSteps]uint8
-	for i := range t {
-		v := float64(i) / (toneSteps - 1)
-		if v <= 0.0031308 {
-			v *= 12.92
-		} else {
-			v = 1.055*math.Pow(v, 1/2.4) - 0.055
-		}
-		t[i] = uint8(math.Round(v * math.MaxUint8))
+// toneCurve maps linear light to an sRGB code.
+type toneCurve struct {
+	brightest float64
+	codes     [toneSteps]uint8
+}
+
+// newToneCurve shows light up to brightest, what the sensor clips at: raw
+// clips hold several stops above display white, and cutting them off would
+// look like blown highlights that the file does not have.
+func newToneCurve(brightest float64) *toneCurve {
+	t := &toneCurve{brightest: brightest}
+	compress := shoulder(brightest)
+	for i := range t.codes {
+		root := float64(i) / (toneSteps - 1)
+		t.codes[i] = srgbCode(compress(root * root * brightest))
 	}
-	return &t
-})
+	return t
+}
+
+func (t *toneCurve) code(light float64) uint8 {
+	part := min(max(light/t.brightest, 0), 1)
+	return t.codes[int(math.Round(math.Sqrt(part)*(toneSteps-1)))]
+}
+
+// shoulder maps light 0..brightest to 0..1: unchanged up to shoulderStart,
+// then logarithmic, leaving that point at the same slope and reaching 1 at
+// brightest.
+func shoulder(brightest float64) func(float64) float64 {
+	if brightest <= 1 {
+		return func(light float64) float64 { return light }
+	}
+	const room = 1 - shoulderStart
+	over := brightest - shoulderStart
+	// The slopes meet where room*k = log(1 + k*over); halving a range
+	// around k settles it.
+	const halvings = 60
+	// The equation also holds at 0; the difference peaks at low, past that.
+	low := 1/room - 1/over
+	high := 2 * low
+	for room*high < math.Log1p(high*over) {
+		high *= 2
+	}
+	for range halvings {
+		k := (low + high) / 2
+		if room*k < math.Log1p(k*over) {
+			low = k
+		} else {
+			high = k
+		}
+	}
+	k := high
+	return func(light float64) float64 {
+		if light <= shoulderStart {
+			return light
+		}
+		return shoulderStart + math.Log1p(k*(light-shoulderStart))/k
+	}
+}
+
+// srgbCode encodes linear light 0..1 (IEC 61966-2-1).
+func srgbCode(v float64) uint8 {
+	if v <= 0.0031308 {
+		v *= 12.92
+	} else {
+		v = 1.055*math.Pow(v, 1/2.4) - 0.055
+	}
+	return uint8(math.Round(min(v, 1) * math.MaxUint8))
+}
 
 // viewport is the part of the frame a picture shows: sensor coordinates of
 // its top-left corner, and sensor pixels per picture pixel.
@@ -97,10 +155,11 @@ func (p *Preview) Render(w, h int, v View) *image.RGBA {
 	if w <= 0 || h <= 0 {
 		return img
 	}
+	gain := math.Exp2(p.color.BaselineExposure + v.ExposureOffset)
 	r := renderer{
 		original: p.first.buf, restored: p.first.buf, stride: p.first.hdr.Width,
 		black: float64(p.first.hdr.BlackLevel()), crop: p.crop(), view: p.viewport(w, h, v),
-		split: int(v.Split * float64(w)), matrix: p.displayMatrix(v.ExposureOffset), tone: srgbTone(),
+		split: int(v.Split * float64(w)), clip: p.clipLevels(), matrix: p.displayMatrix(gain), tone: newToneCurve(gain),
 	}
 	if v.Restored != nil {
 		r.restored = v.Restored.Data
@@ -120,20 +179,16 @@ func (p *Preview) Render(w, h int, v View) *image.RGBA {
 	return img
 }
 
-// displayMatrix takes camera samples above black to linear sRGB, 0..1, with
-// white balance and exposure applied.
-func (p *Preview) displayMatrix(userOffset float64) mat3 {
+// displayMatrix takes camera samples above black to linear sRGB, 1 being
+// display white, with white balance and gain applied.
+func (p *Preview) displayMatrix(gain float64) mat3 {
 	neutral := p.color.AsShotNeutral
 	m := mat3{1, 0, 0, 0, 1, 0, 0, 0, 1}
 	if toXYZ, ok := mat3(p.color.ColorMatrix1).inverse(); ok {
 		m = srgbFromXYZ.mul(toXYZ)
 	}
-	stops := p.color.BaselineExposure
-	if !p.known {
-		stops += userOffset
-	}
 	h := p.first.hdr
-	gain := math.Exp2(stops) / float64(max(h.WhiteLevel()-h.BlackLevel(), 1))
+	gain /= float64(max(h.WhiteLevel()-h.BlackLevel(), 1))
 	white := m.mulVec(neutral)
 	for row := range white {
 		// Scaling each row keeps the neutral exactly grey.
@@ -147,6 +202,19 @@ func (p *Preview) displayMatrix(userOffset float64) mat3 {
 	return m
 }
 
+// clipLevels is, per channel and above black, what the first channel to clip
+// reaches once white-balanced. Beyond it that channel, usually green, is
+// missing, and the other two alone would turn blown highlights pink.
+func (p *Preview) clipLevels() [3]float64 {
+	levels := p.color.AsShotNeutral
+	h := p.first.hdr
+	scale := float64(max(h.WhiteLevel()-h.BlackLevel(), 1)) / max(levels[0], levels[1], levels[2])
+	for c := range levels {
+		levels[c] *= scale
+	}
+	return levels
+}
+
 // renderer draws one picture.
 type renderer struct {
 	original, restored []byte
@@ -155,8 +223,10 @@ type renderer struct {
 	crop               image.Rectangle
 	view               viewport
 	split              int
-	matrix             mat3
-	tone               *[toneSteps]uint8
+	// clip is the brightest value used of each channel; see clipLevels.
+	clip   [3]float64
+	matrix mat3
+	tone   *toneCurve
 }
 
 func (r *renderer) row(img *image.RGBA, y int) {
@@ -181,11 +251,11 @@ func (r *renderer) row(img *image.RGBA, y int) {
 			rgb = r.demosaic(data, sx, sy)
 		}
 		for c := range rgb {
-			rgb[c] = max(rgb[c]-r.black, 0)
+			rgb[c] = min(max(rgb[c]-r.black, 0), r.clip[c])
 		}
 		px := img.Pix[img.PixOffset(x, y):]
 		for c, v := range r.matrix.mulVec(rgb) {
-			px[c] = r.tone[int(min(max(v, 0), 1)*(toneSteps-1))]
+			px[c] = r.tone.code(v)
 		}
 		px[3] = opaque
 	}

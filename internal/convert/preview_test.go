@@ -57,13 +57,12 @@ func TestRenderGreyIsNeutral(t *testing.T) {
 func absDiff(a, b uint8) int { return int(math.Abs(float64(a) - float64(b))) }
 
 func TestRenderExposure(t *testing.T) {
-	unknown := greyPreview(t, ffmpeg.Probe{})
-	if a, b := centre(unknown, View{}), centre(unknown, View{ExposureOffset: 1}); b.G <= a.G {
-		t.Errorf("+1 stop went from %d to %d", a.G, b.G)
-	}
-	gh7 := greyPreview(t, ffmpeg.Probe{FormatTags: map[string]string{keyQTMake: gh7Camera.Make, keyQTModel: gh7Camera.Model}})
-	if !gh7.KnownExposure() || centre(gh7, View{}) != centre(gh7, View{ExposureOffset: 1}) {
-		t.Error("the user's exposure changed a checked camera")
+	gh7Tags := map[string]string{keyQTMake: gh7Camera.Make, keyQTModel: gh7Camera.Model}
+	for _, tags := range []map[string]string{nil, gh7Tags} {
+		p := greyPreview(t, ffmpeg.Probe{FormatTags: tags})
+		if a, b := centre(p, View{}), centre(p, View{ExposureOffset: 1}); b.G <= a.G {
+			t.Errorf("%v: +1 stop went from %d to %d", tags, a.G, b.G)
+		}
 	}
 }
 
@@ -104,5 +103,43 @@ func TestLoadPreviewReportsStreamError(t *testing.T) {
 	src.packets.err = errors.New("no such file")
 	if _, err := LoadPreview(context.Background(), src, "clip.mov"); !errors.Is(err, src.packets.err) {
 		t.Errorf("got %v, want the packet stream's error", err)
+	}
+}
+
+func TestShoulder(t *testing.T) {
+	const brightest = 8.0
+	f := shoulder(brightest)
+	if got := f(0.2); got != 0.2 {
+		t.Errorf("midtones changed: 0.2 became %v", got)
+	}
+	if got := f(brightest); math.Abs(got-1) > 1e-6 {
+		t.Errorf("the brightest light became %v, want 1", got)
+	}
+	const step = 1e-4
+	if slope := (f(shoulderStart+step) - f(shoulderStart)) / step; math.Abs(slope-1) > 0.01 {
+		t.Errorf("slope %v where the shoulder starts, want 1", slope)
+	}
+	for light := 0.0; light < brightest; light += 0.1 {
+		if f(light+0.1) <= f(light) {
+			t.Fatalf("not rising at %v", light)
+		}
+	}
+	// Barely over and far over display white are the hard cases to solve.
+	for _, b := range []float64{1.0001, 1.1, 200} {
+		if got := shoulder(b)(b); math.Abs(got-1) > 1e-3 {
+			t.Errorf("brightest %v became %v, want 1", b, got)
+		}
+	}
+}
+
+func TestRenderBlownHighlightIsWhite(t *testing.T) {
+	p := greyPreview(t, ffmpeg.Probe{})
+	blown := make([]byte, len(p.first.buf))
+	for i := 0; i < len(blown); i += bytesPerSensel {
+		binary.LittleEndian.PutUint16(blown[i:], uint16(p.first.hdr.WhiteLevel()))
+	}
+	p.first.buf = blown
+	if c := centre(p, View{ExposureOffset: 1}); absDiff(c.R, c.G) > 1 || absDiff(c.B, c.G) > 1 || c.G < 250 {
+		t.Errorf("a blown highlight is %v, want white", c)
 	}
 }

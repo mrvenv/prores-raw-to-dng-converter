@@ -3,8 +3,6 @@ package convert
 import (
 	"fmt"
 	"math"
-
-	"rawconv/internal/ffmpeg"
 )
 
 // MaxExposureOffset bounds Options.ExposureOffset, in stops either way.
@@ -36,20 +34,10 @@ func cameraExposureOffset(camera CameraInfo) (stops float64, known bool) {
 	return standardExposureOffset, false
 }
 
-// KnownExposure reports whether the clip probed as p is from a camera whose
-// exposure is checked, so Options.ExposureOffset does not apply to it.
-func KnownExposure(p ffmpeg.Probe) bool {
-	_, known := cameraExposureOffset(cameraInfoFromProbe(p))
-	return known
-}
-
-// exposureOffset is the stops added to a clip from camera: the checked
-// camera's own, or for any other the standard plus the user's.
+// exposureOffset is the stops added to a clip from camera: the automatic
+// ones plus the user's.
 func exposureOffset(camera CameraInfo, user float64) float64 {
-	stops, known := cameraExposureOffset(camera)
-	if known {
-		return stops
-	}
+	stops, _ := cameraExposureOffset(camera)
 	return stops + user
 }
 
@@ -65,14 +53,12 @@ func ValidateExposureOffset(stops float64) error {
 // camera was chosen; user is the offset the user asked for.
 func exposureSummary(camera CameraInfo, user float64) string {
 	stops, known := cameraExposureOffset(camera)
-	switch {
-	case known && user != 0:
-		return fmt.Sprintf("exposure offset: %+.1f stops (set for %s; your exposure setting is for other cameras)", stops, camera.UniqueModel())
-	case known:
-		return fmt.Sprintf("exposure offset: %+.1f stops (set for %s)", stops, camera.UniqueModel())
-	case user != 0:
-		return fmt.Sprintf("exposure offset: %+.1f stops (your setting)", stops+user)
-	default:
-		return fmt.Sprintf("exposure offset: %+.1f stops (standard, this camera is not checked yet)", stops)
+	origin := "standard, this camera is not checked yet"
+	if known {
+		origin = "set for " + camera.UniqueModel()
 	}
+	if user != 0 {
+		origin += fmt.Sprintf("; your setting adds %+.1f", user)
+	}
+	return fmt.Sprintf("exposure offset: %+.1f stops (%s)", stops+user, origin)
 }

@@ -73,9 +73,8 @@ type Options struct {
 	MaxFrames int // 0 = all
 	// Compression selects how DNG frames are stored.
 	Compression dng.Compression
-	// ExposureOffset is the user's own correction in stops for clips from
-	// cameras without a checked exposure (KnownExposure); see
-	// MaxExposureOffset.
+	// ExposureOffset is the user's own correction in stops, added to the
+	// automatic exposure; see MaxExposureOffset.
 	ExposureOffset float64
 	// Force converts again even when the same conversion is already
 	// finished (FinishedFrames); without it the clip is skipped.

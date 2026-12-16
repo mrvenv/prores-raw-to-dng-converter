@@ -39,7 +39,7 @@ Flags go before the clips.
 | --- | --- | --- |
 | `-o <folder>` | current folder | Output folder |
 | `-compression <mode>` | `12bit` | `none`, `lossless`, `12bit`, `3:1`, `5:1`, `8:1`, `resolve-3:1`, `resolve-5:1`, `resolve-8:1`, `resolve-12:1` or `resolve-16:1`; see [Compression](COMPRESSION.md) |
-| `-exposure <stops>` | `0` | Make clips from cameras the tool does not recognise brighter (`1.5`) or darker (`-1`), from -5 to 5 stops; see [Exposure](USAGE.md#exposure) |
+| `-exposure <stops>` | `0` | Make clips brighter (`1.5`) or darker (`-1`) than the automatic exposure, from -5 to 5 stops; see [Exposure](USAGE.md#exposure) |
 | `-frames <n>` | all | Convert only the first `n` frames |
 | `-force` | off | Convert again even if the clip is already converted with the same settings; without it such clips are [skipped](USAGE.md#convert-again) |
 | `-audio=false` | audio on | Do not save the audio |

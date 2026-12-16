@@ -43,6 +43,9 @@ leaves of it, with the size of one frame.
 - **Compression** and **Exposure** are the same menus as in the main window: what
   you choose here is used when you convert.
 
+Bright areas such as the sky keep their detail here; what is pure white is blown
+out in the clip itself.
+
 The Resolve only modes take a few seconds to calculate. Colours are close to the
 result but not a match for DaVinci Resolve, which treats some cameras its own way.
 A GH7 clip, for example, opens there flat and grey. So check a camera new to you
@@ -54,14 +57,15 @@ On **Automatic** the app uses the exposure stored in the clip and recognises the
 camera: some models need a fixed correction to look right in Resolve, and the app
 adds it. Cameras it does not know get the standard setting.
 
-If clips from an unknown camera open too bright or too dark, choose a correction
-in the **Exposure** menu and convert again. [Preview](#preview) shows the change at
-once. It is in stops: +1 is twice as bright.
+If clips open too bright or too dark, choose a correction in the **Exposure** menu
+and convert again. It is added to the automatic exposure, in stops: +1 is twice as
+bright. [Preview](#preview) shows the change at once.
+
 The raw data stays the same; only the brightness the clip opens with changes, so
 you can still adjust it in Resolve.
 
-The menu is available only when the list has a clip from an unknown camera, and
-it changes only those clips. It returns to Automatic when you restart the app.
+The correction applies to every clip in the list, so convert clips that need
+different ones separately. The menu returns to Automatic when you restart the app.
 
 ## What you get
 
@@ -116,7 +120,7 @@ camera it was.
 | What you see | What to do |
 | --- | --- |
 | Frames are black in Finder, Preview or a photo app | Expected with the **Resolve only** modes. For other software, convert with **12-bit**. |
-| Frames are darker or brighter in Finder or Preview than in Resolve | Judge exposure in Resolve: macOS previews ignore the clip's exposure setting. |
+| GH7 frames are much darker in Finder or a photo app than in the app's Preview | Expected: the frames are set for Resolve, which brightens GH7 clips by about 4 stops. Judge exposure in Resolve. |
 | Resolve still shows old frames after you converted again | Remove the clip from the media pool and import it again. |
 | Conversion is slow | Raw video is heavy: expect about 3–5 frames per second at 5.7K on a 2019 Intel laptop. Test settings on a short clip first. |
 
