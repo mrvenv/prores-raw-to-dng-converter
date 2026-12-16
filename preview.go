@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
@@ -235,6 +236,8 @@ type previewView struct {
 	// pixelWidth and pixelHeight are the size last drawn, in screen pixels.
 	pixelWidth, pixelHeight int
 	drag                    dragTarget
+	// overSplit is whether the pointer is close enough to grab the split.
+	overSplit bool
 }
 
 // dragTarget is what the current drag moves.
@@ -285,10 +288,8 @@ func (v *previewView) Dragged(e *fyne.DragEvent) {
 		return
 	}
 	if v.drag == dragNone {
-		start := e.Position.X - e.Dragged.DX
-		nearSplit := math.Abs(float64(start)-v.view.Split*float64(width)) <= splitGrab
 		v.drag = dragPicture
-		if nearSplit || v.view.Zoom == zoomFit {
+		if v.nearSplit(e.Position.X-e.Dragged.DX) || v.view.Zoom == zoomFit {
 			v.drag = dragSplit
 		}
 	}
@@ -303,6 +304,31 @@ func (v *previewView) Dragged(e *fyne.DragEvent) {
 
 // DragEnd implements fyne.Draggable.
 func (v *previewView) DragEnd() { v.drag = dragNone }
+
+// nearSplit reports whether x, in the widget's units, is close enough to
+// the split to grab it.
+func (v *previewView) nearSplit(x float32) bool {
+	return math.Abs(float64(x)-v.view.Split*float64(v.Size().Width)) <= splitGrab
+}
+
+// Cursor implements desktop.Cursorable: arrows to both sides on the split.
+func (v *previewView) Cursor() desktop.Cursor {
+	if v.overSplit || v.drag == dragSplit {
+		return desktop.HResizeCursor
+	}
+	return desktop.DefaultCursor
+}
+
+// MouseIn implements desktop.Hoverable.
+func (v *previewView) MouseIn(e *desktop.MouseEvent) { v.MouseMoved(e) }
+
+// MouseMoved implements desktop.Hoverable.
+func (v *previewView) MouseMoved(e *desktop.MouseEvent) {
+	v.overSplit = v.preview != nil && v.nearSplit(e.Position.X)
+}
+
+// MouseOut implements desktop.Hoverable.
+func (v *previewView) MouseOut() { v.overSplit = false }
 
 func (v *previewView) setPreview(p *convert.Preview) {
 	v.preview = p

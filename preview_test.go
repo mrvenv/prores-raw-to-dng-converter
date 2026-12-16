@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 
 	"rawconv/internal/convert"
@@ -137,5 +138,29 @@ func TestPreviewDrag(t *testing.T) {
 	drag(125, 25)
 	if v.view.Split != 0.3125 {
 		t.Errorf("split %v, want 0.3125", v.view.Split)
+	}
+}
+
+func TestPreviewSplitShowsItCanBeMoved(t *testing.T) {
+	_, p := openTestPreview(t, "", "")
+	v := p.view
+	v.Resize(fyne.NewSize(400, 200))
+	move := func(x float32) {
+		e := &desktop.MouseEvent{}
+		e.Position = fyne.NewPos(x, 100)
+		v.MouseMoved(e)
+	}
+	move(200)
+	if v.Cursor() != desktop.HResizeCursor {
+		t.Error("nothing shows that the split can be moved")
+	}
+	move(50)
+	if v.Cursor() != desktop.DefaultCursor {
+		t.Error("the split is marked away from it")
+	}
+	move(200)
+	v.MouseOut()
+	if v.overSplit {
+		t.Error("the split is still marked after the pointer left")
 	}
 }
