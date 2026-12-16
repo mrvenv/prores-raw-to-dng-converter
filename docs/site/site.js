@@ -90,8 +90,9 @@ draw();
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) intro();
 
 // Downloads: the visitor's system first, and links straight to the files of
-// the newest release, betas included.
-const RELEASES = "https://api.github.com/repos/mrvenv/prores-raw-to-dng-converter/releases?per_page=1";
+// the newest release that has them, betas included: a beta may be built for
+// some systems only.
+const RELEASES = "https://api.github.com/repos/mrvenv/prores-raw-to-dng-converter/releases?per_page=30";
 const links = [...document.querySelectorAll("[data-file]")];
 const button = document.getElementById("get");
 
@@ -114,10 +115,12 @@ if (system) {
 
 fetch(RELEASES)
   .then((response) => (response.ok ? response.json() : Promise.reject(new Error(response.status))))
-  .then(([release]) => {
+  .then((releases) => {
+    const [release] = releases;
     if (!release) return;
+    const assets = releases.flatMap((each) => each.assets); // newest first
     for (const link of links) {
-      const asset = release.assets.find(({ name }) => name.endsWith(link.dataset.file));
+      const asset = assets.find(({ name }) => name.endsWith(link.dataset.file));
       if (asset) link.href = asset.browser_download_url;
     }
     const beta = release.prerelease ? ", a beta" : "";
