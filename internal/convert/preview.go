@@ -76,17 +76,44 @@ func readFrame(packets, decoded io.Reader) (job, error) {
 	return job{buf: buf, hdr: hdr}, nil
 }
 
+// RestoredFrame is the frame as a compression leaves it.
+type RestoredFrame struct {
+	dng.Restored
+	// Limited: the clip's noise kept the compression from reaching its
+	// ratio, so the frame is larger than the mode's name says.
+	Limited bool
+}
+
 // Restore compresses the frame with c, calibrated as a conversion would,
 // and returns what is left of it.
-func (p *Preview) Restore(c dng.Compression) (dng.Restored, error) {
+func (p *Preview) Restore(c dng.Compression) (RestoredFrame, error) {
+	fw, err := p.calibrated(c)
+	if err != nil {
+		return RestoredFrame{}, err
+	}
+	restored, err := dng.Restore(fw.frame(p.first))
+	return RestoredFrame{Restored: restored, Limited: fw.limited()}, err
+}
+
+// FrameBytes is about how many bytes the frame takes compressed with c.
+func (p *Preview) FrameBytes(c dng.Compression) (int64, error) {
+	fw, err := p.calibrated(c)
+	if err != nil {
+		return 0, err
+	}
+	return fw.frameBytes(p.first)
+}
+
+// calibrated is a writer set up to compress the frame with c.
+func (p *Preview) calibrated(c dng.Compression) (*frameWriter, error) {
 	fw := p.fw // a copy: calibrate writes to it
 	fw.compression = c
 	if c.TargetRatio() > 0 {
 		if _, err := fw.calibrate(p.first); err != nil {
-			return dng.Restored{}, fmt.Errorf("calibrating %v: %w", c, err)
+			return nil, fmt.Errorf("calibrating %v: %w", c, err)
 		}
 	}
-	return dng.Restore(fw.frame(p.first))
+	return &fw, nil
 }
 
 // checkCodec reports a clip that is not ProRes RAW.

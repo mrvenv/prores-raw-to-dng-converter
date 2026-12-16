@@ -3,20 +3,21 @@ package convert
 import (
 	"fmt"
 
-	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
 )
 
 // EstimateSize is about how many bytes of DNG frames converting a clip
-// probed as p with c writes; maxFrames limits the frames (0 = all). The
+// probed as p writes at frameBytes a frame, which Preview.FrameBytes measures
+// and dng.Compression.EstimatedFrameBytes guesses; maxFrames limits the
+// frames (0 = all). The
 // WAV and metadata.json are small next to them and left out. A clip whose
-// frame count or size is unknown estimates to 0.
-func EstimateSize(p ffmpeg.Probe, c dng.Compression, maxFrames int) int64 {
+// frame count is unknown estimates to 0.
+func EstimateSize(p ffmpeg.Probe, frameBytes int64, maxFrames int) int64 {
 	frames := p.Frames
 	if maxFrames > 0 && maxFrames < frames {
 		frames = maxFrames
 	}
-	return int64(frames) * c.EstimatedFrameBytes(p.Width, p.Height)
+	return int64(frames) * frameBytes
 }
 
 // Decimal size units, as Finder and Explorer's drive sizes count them.

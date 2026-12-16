@@ -95,6 +95,10 @@ func TestPreviewRestore(t *testing.T) {
 		if err != nil || r.Size <= 0 || len(r.Data) != len(p.first.buf) {
 			t.Errorf("%v: size %d, %d bytes of data, err %v", c, r.Size, len(r.Data), err)
 		}
+		// Ratio modes go by sampled tiles; a frame this small is one tile.
+		if size, err := p.FrameBytes(c); err != nil || math.Abs(float64(size-int64(r.Size))) > 1 {
+			t.Errorf("%v: FrameBytes %d, err %v, but the frame takes %d", c, size, err, r.Size)
+		}
 	}
 }
 

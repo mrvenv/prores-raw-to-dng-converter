@@ -23,10 +23,7 @@ func Restore(f *Frame) (Restored, error) {
 	if err != nil {
 		return Restored{}, err
 	}
-	r := Restored{Data: f.Data}
-	for _, c := range img.chunks {
-		r.Size += len(c)
-	}
+	r := Restored{Data: f.Data, Size: img.size()}
 	switch f.Compression {
 	case Uncompressed, LosslessJPEG:
 		return r, nil
@@ -47,6 +44,23 @@ func Restore(f *Frame) (Restored, error) {
 		le.PutUint16(r.Data[i:], uint16(c.table[c.encode[le.Uint16(f.Data[i:])]]))
 	}
 	return r, nil
+}
+
+// ImageSize is how many bytes the image of f takes once compressed.
+func ImageSize(f *Frame) (int64, error) {
+	img, err := encodeImage(f)
+	if err != nil {
+		return 0, err
+	}
+	return int64(img.size()), nil
+}
+
+func (e encodedImage) size() int {
+	size := 0
+	for _, c := range e.chunks {
+		size += len(c)
+	}
+	return size
 }
 
 // restoreDCT decodes the tiles of f written by encodeDCT.

@@ -31,8 +31,9 @@ with resolution, and noisy footage makes the lossless and 12-bit files larger.
 
 **3:1, 5:1 and 8:1** keep detail sharp but store fewer brightness steps. Too few steps cause
 banding and colour blotches in smooth areas, so the app stops at the clip's
-noise level even if it has not reached the ratio. The log tells you when that
-happens: the GH7 clip above stopped at 5.2:1 instead of 8:1.
+noise level even if it has not reached the ratio. Preview then says
+*limited by noise*: the GH7 clip above stopped at 5.2:1 instead of 8:1. On a noisier
+clip 5:1 and 8:1 can give exactly the same files.
 
 **Resolve only** compresses more like a photo JPEG, but on the raw sensor
 data. It gives up fine detail and grain first, and avoids banding.

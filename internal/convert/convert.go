@@ -169,10 +169,6 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 	}
 	opt.logf("%s: %dx%d, %.3f fps, %d frames, TC %s, audio=%v",
 		filepath.Base(input), probe.Width, probe.Height, probe.FPS(), probe.Frames, probe.TimeCode, probe.HasAudio)
-	if size := EstimateSize(probe, opt.Compression, opt.MaxFrames); size > 0 {
-		opt.logf("estimated size: ≈ %s", FormatSize(size))
-		opt.warnIfFull(size)
-	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -290,6 +286,13 @@ readLoop:
 				opt.logf("%s", line)
 			}
 		}
+		if idx == 0 {
+			if err := opt.logSize(&fw, j); err != nil {
+				free <- buf
+				fail(fmt.Errorf("estimating the size: %w", err))
+				break
+			}
+		}
 		jobs <- j
 		idx++
 	}
@@ -327,6 +330,20 @@ readLoop:
 		return res, fmt.Errorf("write metadata: %w", err)
 	}
 	return res, nil
+}
+
+// logSize logs about how much the whole clip will take, going by its first
+// frame, and warns when the disk is too small for it.
+func (o Options) logSize(fw *frameWriter, first job) error {
+	frameBytes, err := fw.frameBytes(first)
+	if err != nil {
+		return err
+	}
+	if size := EstimateSize(fw.probe, frameBytes, o.MaxFrames); size > 0 {
+		o.logf("estimated size: ≈ %s", FormatSize(size))
+		o.warnIfFull(size)
+	}
+	return nil
 }
 
 // warnIfFull logs a warning when the output disk has less room than size.
@@ -367,6 +384,8 @@ type frameWriter struct {
 	// the curve and DCT ratio modes.
 	curveLevels int
 	quantScale  float64
+	// ratio is what the ratio modes reach on the first frame.
+	ratio float64
 	// auto is measured once, from the first frame, when its header lacks
 	// white balance or exposure.
 	auto AutoColor
@@ -379,6 +398,17 @@ func (w *frameWriter) measureColor(first job) ColorInfo {
 		w.auto = MeasureAuto(first.buf, first.hdr)
 	}
 	return w.color(first.hdr)
+}
+
+// limited reports whether calibrate could not reach the mode's ratio.
+func (w *frameWriter) limited() bool { return w.ratio < w.compression.TargetRatio() }
+
+// frameBytes is about how many bytes first takes once compressed.
+func (w *frameWriter) frameBytes(first job) (int64, error) {
+	if w.ratio > 0 {
+		return dng.BytesAtRatio(first.hdr.Width, first.hdr.Height, w.ratio), nil
+	}
+	return dng.ImageSize(w.frame(first))
 }
 
 // color is the DNG colour of a frame with header h, with the exposure
@@ -423,9 +453,9 @@ func (w *frameWriter) calibrate(first job) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		w.quantScale = scale
+		w.quantScale, w.ratio = scale, ratio
 		report := []string{fmt.Sprintf("%v: quantisation x%.2f, estimated %.2f:1", c, scale, ratio)}
-		if ratio < c.TargetRatio() {
+		if w.limited() {
 			report = append(report, fmt.Sprintf("warning: %v is not reachable on this clip; using the coarsest table, about %.1f:1", c, ratio))
 		}
 		return report, nil
@@ -434,9 +464,9 @@ func (w *frameWriter) calibrate(first job) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	w.curveLevels = levels
+	w.curveLevels, w.ratio = levels, ratio
 	report := []string{fmt.Sprintf("%v: %d-level curve (%.1f bits), estimated %.2f:1", c, levels, math.Log2(float64(levels)), ratio)}
-	if ratio < c.TargetRatio() {
+	if w.limited() {
 		report = append(report, fmt.Sprintf("warning: %v would posterise this clip; stopping at its noise floor, about %.1f:1", c, ratio))
 	}
 	return report, nil

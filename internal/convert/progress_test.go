@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
 )
 
@@ -37,11 +36,12 @@ func TestFormatDuration(t *testing.T) {
 }
 
 func TestEstimateSize(t *testing.T) {
-	p := ffmpeg.Probe{Width: 100, Height: 10, Frames: 30}
-	if got, want := EstimateSize(p, dng.Uncompressed, 0), int64(30*100*10*2); got != want {
+	const frameBytes = 2000
+	p := ffmpeg.Probe{Frames: 30}
+	if got, want := EstimateSize(p, frameBytes, 0), int64(30*frameBytes); got != want {
 		t.Errorf("all frames: got %d, want %d", got, want)
 	}
-	if got, want := EstimateSize(p, dng.Uncompressed, 5), int64(5*100*10*2); got != want {
+	if got, want := EstimateSize(p, frameBytes, 5), int64(5*frameBytes); got != want {
 		t.Errorf("5 frames: got %d, want %d", got, want)
 	}
 }

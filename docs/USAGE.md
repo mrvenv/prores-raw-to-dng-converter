@@ -15,7 +15,8 @@ installed yet, start with [Installation](INSTALLATION.md).
 3. **Choose the compression.** **12-bit** is a good default.
    The **Resolve only** modes are smaller but visibly softer;
    [Compression](COMPRESSION.md) explains them all. **Total** below the
-   menu estimates how much space the whole list will take.
+   menu shows how much space the whole list will take. The app measures it on the
+   first frame of each clip, so it appears after a few seconds.
 4. **Keep or skip the audio** with **Extract audio (WAV)**.
 5. **Leave Exposure on Automatic**, unless clips from your camera came out
    too bright or too dark; see [Exposure](#exposure).
@@ -33,7 +34,9 @@ The app remembers the output folder and compression for next time.
 
 **Preview** next to a clip shows its first frame before you convert anything. On
 the left of the line is the original, on the right what the chosen compression
-leaves of it, with the size of one frame.
+leaves of it, with the size of one frame. *Limited by noise* means the clip cannot
+reach the chosen ratio without banding, so two modes may give the
+[same size](COMPRESSION.md#how-the-modes-differ).
 
 ![The preview window at 200%: the original left of the line, Resolve only 16:1 right of it](images/preview.png)
 

@@ -84,6 +84,7 @@ const (
 	spaceTitle        = "Not enough space"
 	spaceFormat       = "The clips need about %s, but the output disk has only %s free.\n\nConvert anyway?"
 	estimateFormat    = "Total ≈ %s for %d %s"
+	estimateMeasuring = "Measuring the size…"
 	unmeasuredFormat  = " (+%d not measured yet)"
 	clipWord          = "clip"
 	clipsWord         = "clips"
@@ -169,6 +170,9 @@ type clip struct {
 	// probe is filled in the background once ffmpeg is found, for the size
 	// estimate; nil until then or when the clip cannot be read.
 	probe *ffmpeg.Probe
+	// frameBytes is the size of a frame per compression, measured in the
+	// background by measureSizes; 0 when it could not be measured.
+	frameBytes map[dng.Compression]int64
 }
 
 type ui struct {
@@ -203,6 +207,12 @@ type ui struct {
 
 	tools   ffmpeg.Tools
 	toolErr error
+	// busy is whether a conversion is running.
+	busy bool
+	// stopMeasuring ends the running measureSizes, or is nil; measuring lets
+	// one run at a time.
+	stopMeasuring context.CancelFunc
+	measuring     sync.Mutex
 	// preview is the open preview window, or nil.
 	preview *previewWindow
 	stop    context.CancelFunc
@@ -280,6 +290,7 @@ func (u *ui) build() {
 	u.compression = widget.NewSelect(compressionLabels(), func(label string) {
 		u.app.Preferences().SetString(prefCompression, compressionByLabel(label).String())
 		u.updateEstimate()
+		u.measureSizes()
 		u.syncPreview()
 	})
 	// A Select is only as wide as its placeholder and cuts longer options
@@ -394,18 +405,25 @@ func (u *ui) updateEstimate() {
 	compression := compressionByLabel(u.compression.Selected)
 	var total int64
 	measured, unmeasured := 0, 0
+	measuring := false
 	u.mu.Lock()
 	for _, c := range u.clips {
-		if c.probe == nil {
+		frameBytes, tried := c.frameBytes[compression]
+		if frameBytes == 0 {
 			unmeasured++
+			measuring = measuring || c.probe != nil && !tried
 			continue
 		}
 		measured++
-		total += convert.EstimateSize(*c.probe, compression, 0)
+		total += convert.EstimateSize(*c.probe, frameBytes, 0)
 	}
 	u.mu.Unlock()
 	if total == 0 {
-		u.estimate.SetText("")
+		text := ""
+		if measuring {
+			text = estimateMeasuring
+		}
+		u.estimate.SetText(text)
 		return
 	}
 	noun := clipsWord
@@ -417,6 +435,65 @@ func (u *ui) updateEstimate() {
 		text += fmt.Sprintf(unmeasuredFormat, unmeasured)
 	}
 	u.estimate.SetText(text)
+}
+
+// measureSizes compresses the first frame of every clip with the chosen
+// compression, in the background, for the size estimate: how far a clip can
+// be compressed depends on its noise. It replaces the run before it and
+// leaves the processor to a running conversion. Call it on the UI thread.
+func (u *ui) measureSizes() {
+	if u.stopMeasuring != nil {
+		u.stopMeasuring()
+		u.stopMeasuring = nil
+	}
+	if u.busy || u.toolErr != nil || u.tools.FFmpeg == "" {
+		return
+	}
+	compression := compressionByLabel(u.compression.Selected)
+	u.mu.Lock()
+	var todo []*clip
+	for _, c := range u.clips {
+		if _, tried := c.frameBytes[compression]; c.probe != nil && !tried {
+			todo = append(todo, c)
+		}
+	}
+	u.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	u.stopMeasuring = cancel
+	tools := u.tools
+	go func() {
+		defer cancel()
+		u.measuring.Lock()
+		defer u.measuring.Unlock()
+		for _, c := range todo {
+			frameBytes, err := measureFrame(ctx, tools, c.path, compression)
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				u.logf(probeErrorFormat, filepath.Base(c.path), err)
+			}
+			u.mu.Lock()
+			if c.frameBytes == nil {
+				c.frameBytes = map[dng.Compression]int64{}
+			}
+			c.frameBytes[compression] = frameBytes
+			u.mu.Unlock()
+			fyne.Do(u.updateEstimate)
+		}
+	}()
+}
+
+// measureFrame is the size of the first frame of the clip at path.
+func measureFrame(ctx context.Context, src convert.Source, path string, c dng.Compression) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	p, err := convert.LoadPreview(ctx, src, path)
+	if err != nil {
+		return 0, err
+	}
+	return p.FrameBytes(c)
 }
 
 // probeClips reads the size and frame count of every clip not measured
@@ -448,6 +525,7 @@ func (u *ui) probeClips() {
 			u.mu.Unlock()
 			fyne.Do(u.updateEstimate)
 		}
+		fyne.Do(u.measureSizes)
 	}()
 }
 
@@ -564,6 +642,8 @@ func (u *ui) addFolder() {
 }
 
 func (u *ui) setBusy(busy bool) {
+	u.busy = busy
+	u.measureSizes() // stops while converting, and goes on afterwards
 	listButtons := []*widget.Button{u.addBtn, u.addFolderBtn, u.clearBtn}
 	if busy {
 		u.start.Disable()
@@ -628,7 +708,11 @@ func (u *ui) spaceNeeded(queue []*clip, opt convert.Options) int64 {
 	var need int64
 	for _, c := range queue {
 		if c.probe != nil && convert.FinishedFrames(c.path, *c.probe, opt) == 0 {
-			need += convert.EstimateSize(*c.probe, opt.Compression, opt.MaxFrames)
+			frameBytes := c.frameBytes[opt.Compression]
+			if frameBytes == 0 {
+				frameBytes = opt.Compression.EstimatedFrameBytes(c.probe.Width, c.probe.Height)
+			}
+			need += convert.EstimateSize(*c.probe, frameBytes, opt.MaxFrames)
 		}
 	}
 	return need

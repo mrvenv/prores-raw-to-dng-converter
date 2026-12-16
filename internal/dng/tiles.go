@@ -189,6 +189,12 @@ func (t tiling) estimateRatio(f *Frame, c *curve, enc tileEncoder) (float64, err
 	return float64(f.Width*f.Height) * referenceBits / bitsPerByte / stored, nil
 }
 
+// BytesAtRatio is the size of a width by height frame at ratio, the inverse
+// of what CalibrateLevels and CalibrateQuant return.
+func BytesAtRatio(width, height int, ratio float64) int64 {
+	return int64(float64(width*height) * referenceBits / bitsPerByte / ratio)
+}
+
 // curveLevels returns the number of curve codes f is stored with, or 0
 // for no curve (16-bit lossless).
 func (f *Frame) curveLevels() (int, error) {

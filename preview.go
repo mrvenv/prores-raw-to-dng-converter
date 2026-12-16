@@ -45,6 +45,7 @@ const (
 	previewCalculating = "Calculating…"
 	previewSizeFormat  = "%s, %.1f MB a frame"
 	previewErrorFormat = "cannot preview: %v"
+	previewLimited     = " (limited by noise)"
 	previewNote        = "First frame. Colours are close to the result, but DaVinci Resolve may show them differently."
 	zoomLabel          = "Zoom:"
 	bytesPerMB         = 1e6
@@ -220,8 +221,12 @@ func (p *previewWindow) calculate() {
 				p.result.SetText(fmt.Sprintf(previewErrorFormat, err))
 				return
 			}
-			p.result.SetText(fmt.Sprintf(previewSizeFormat, compression.Label(), float64(restored.Size)/bytesPerMB))
-			p.view.setRestored(&restored)
+			text := fmt.Sprintf(previewSizeFormat, compression.Label(), float64(restored.Size)/bytesPerMB)
+			if restored.Limited {
+				text += previewLimited
+			}
+			p.result.SetText(text)
+			p.view.setRestored(&restored.Restored)
 		})
 	}()
 }

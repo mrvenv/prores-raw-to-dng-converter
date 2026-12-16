@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2/test"
 
+	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
 )
 
@@ -51,5 +53,33 @@ func TestRunAsksWhenDiskIsTooSmall(t *testing.T) {
 	}
 	if u.stop != nil {
 		t.Error("the conversion started")
+	}
+}
+
+// The estimate goes by measured frames and leaves out clips without one.
+func TestEstimateUsesMeasuredFrames(t *testing.T) {
+	const frameBytes = 5_000_000
+	a := test.NewTempApp(t)
+	u := &ui{app: a, win: a.NewWindow("")}
+	u.build()
+	u.compression.SetSelected(dng.Ratio8.Label())
+	probe := &ffmpeg.Probe{Width: 5728, Height: 3024, Frames: 100}
+	u.clips = []*clip{{probe: probe}}
+	u.updateEstimate()
+	if u.estimate.Text != estimateMeasuring {
+		t.Errorf("before measuring: %q", u.estimate.Text)
+	}
+	u.clips = append(u.clips, &clip{probe: probe, frameBytes: map[dng.Compression]int64{dng.Ratio8: frameBytes}})
+	u.updateEstimate()
+	if want := "Total ≈ 500 MB for 1 clip (+1 not measured yet)"; u.estimate.Text != want {
+		t.Errorf("got %q, want %q", u.estimate.Text, want)
+	}
+}
+
+func TestMeasureFrame(t *testing.T) {
+	const want = testFrameSide * testFrameSide * 2
+	got, err := measureFrame(context.Background(), oneFrameSource{}, "clip.mov", dng.Uncompressed)
+	if err != nil || got != want {
+		t.Errorf("got %d, %v, want %d", got, err, want)
 	}
 }
