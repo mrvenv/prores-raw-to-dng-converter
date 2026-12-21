@@ -17,9 +17,9 @@ const (
 	firstAudio = "0:a:0"
 	stdout     = "-"
 	// decodeThreadType makes ffmpeg decode the tiles of one frame in
-	// parallel. Its default, frame threading, keeps prores_raw on one core;
-	// slice threading decoded a 5.7K clip seven times faster, to identical
-	// output.
+	// parallel. Its default, frame threading, keeps prores_raw on one core
+	// before FFmpeg 9.1; slice threading decoded a 5.7K clip five to seven
+	// times faster there. In 9.1 both are as fast.
 	decodeThreadType = "slice"
 	// noCropping keeps the full sensor area; the camera's crop goes into the
 	// DNG as DefaultCrop instead.

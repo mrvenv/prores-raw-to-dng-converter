@@ -1,5 +1,5 @@
 // The decoder side is ported from FFmpeg's ProRes RAW decoder,
-// libavcodec/prores_raw.c (9.0.2), LGPL 2.1 or later:
+// libavcodec/prores_raw.c (9.1), LGPL 2.1 or later:
 //
 //	Copyright (c) 2023-2025 Paul B Mahol
 //	Copyright (c) 2025 Lynne
@@ -64,8 +64,8 @@ func decodeDC(r *bitReader, dc []int32) {
 
 // decodeAC reads the rest: alternately a run of non-zero coefficients and a
 // run of zeros ended by a non-zero one. The stream stops after the last
-// non-zero coefficient and pads its last byte with zeros. FFmpeg 9.0.2 reads
-// that padding as up to three more coefficients of +1; every code holds a 1
+// non-zero coefficient and pads its last byte with zeros. FFmpeg before 9.1
+// reads that padding as up to three more coefficients of +1; every code holds a 1
 // bit, so nothing but zeros means the end.
 func decodeAC(r *bitReader, coeffs []int32, n int) {
 	acBook, runBook, lenBook := firstAC, firstRun, firstLen

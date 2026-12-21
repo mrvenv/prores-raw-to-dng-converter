@@ -1,5 +1,5 @@
 // The frame and tile layout is ported from FFmpeg's ProRes RAW decoder,
-// libavcodec/prores_raw.c (9.0.2), LGPL 2.1 or later:
+// libavcodec/prores_raw.c (9.1), LGPL 2.1 or later:
 //
 //	Copyright (c) 2023-2025 Paul B Mahol
 //	Copyright (c) 2025 Lynne

@@ -1,22 +1,19 @@
 #!/usr/bin/env bash
 # Builds the ffmpeg and ffprobe that rawconv bundles, from the official source
-# tarball and the patches in scripts/ffmpeg-patches: static, LGPL, and limited
-# to what the pipeline uses (the prores_raw decoder, the MOV demuxer, the audio
-# codecs and the filters convert runs).
+# tarball: static, LGPL, and limited to what the pipeline uses (the prores_raw
+# decoder, the MOV demuxer, the audio codecs and the filters convert runs).
 # Runs on macOS, Linux and MSYS2 MINGW64 on Windows.
 #
 # usage: scripts/build-ffmpeg.sh <output-dir>
 #
 # The output directory gets ffmpeg, ffprobe (".exe" on Windows),
-# ffmpeg-LICENSE.txt, ffmpeg-SOURCE.txt and the patches; all but the binaries
-# must ship with them (LGPL 2.1). See CONTRIBUTING.md, "Bundled ffmpeg".
+# ffmpeg-LICENSE.txt and ffmpeg-SOURCE.txt; the last two must ship with the
+# binaries (LGPL 2.1). See CONTRIBUTING.md, "Bundled ffmpeg".
 set -euo pipefail
 
-readonly FFMPEG_VERSION="9.0.2"
-readonly FFMPEG_SHA256="8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
+readonly FFMPEG_VERSION="9.1"
+readonly FFMPEG_SHA256="1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
 readonly FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"
-# Fixes that FFMPEG_VERSION lacks, relative to the repository root.
-readonly PATCH_DIR="scripts/ffmpeg-patches"
 # The oldest macOS the bundled binaries run on.
 readonly MACOS_MIN_VERSION="12.0"
 
@@ -55,8 +52,6 @@ main() {
 	fetch_source "$tarball"
 	rm -rf "$src_dir"
 	tar -C "$work_dir" -xJf "$tarball"
-	local patches=("${repo_root}/${PATCH_DIR}"/*.patch)
-	apply_patches "$src_dir" "${patches[@]}"
 
 	local flags=("${CONFIGURE_FLAGS[@]}")
 	case "$(uname -s)" in
@@ -83,10 +78,6 @@ main() {
 	[[ -f "${src_dir}/ffmpeg.exe" ]] && exe_suffix=".exe"
 	cp "${src_dir}/ffmpeg${exe_suffix}" "${src_dir}/ffprobe${exe_suffix}" "$out_dir/"
 	cp "${src_dir}/COPYING.LGPLv2.1" "${out_dir}/ffmpeg-LICENSE.txt"
-	local patch_file
-	for patch_file in "${patches[@]}"; do
-		cp "$patch_file" "${out_dir}/ffmpeg-$(basename "$patch_file")"
-	done
 	write_source_note "${out_dir}/ffmpeg-SOURCE.txt" "${flags[*]}"
 	if ! "${out_dir}/ffmpeg${exe_suffix}" -hide_banner -decoders | grep -q " prores_raw "; then
 		echo "built ffmpeg has no prores_raw decoder" >&2
@@ -111,19 +102,6 @@ fetch_source() {
 	fi
 }
 
-# apply_patches stops the build when a patch does not fit, for example because
-# a newer FFmpeg already has the fix.
-#
-# usage: apply_patches <source dir> <patch>...
-apply_patches() {
-	local src_dir="$1"
-	shift
-	local patch_file
-	for patch_file in "$@"; do
-		patch -d "$src_dir" -p1 --forward <"$patch_file"
-	done
-}
-
 sha256() {
 	if command -v sha256sum >/dev/null; then
 		sha256sum "$1" | cut -d' ' -f1
@@ -143,7 +121,6 @@ licensed under the GNU Lesser General Public License 2.1 (ffmpeg-LICENSE.txt).
 
 Source: ${FFMPEG_URL}
 SHA-256: ${FFMPEG_SHA256}
-Changed with the ffmpeg-*.patch files next to this one (patch -p1).
 Configured with: $2
 EOF
 }

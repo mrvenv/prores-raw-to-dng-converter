@@ -1,4 +1,4 @@
-// Ported from FFmpeg's ProRes RAW decoder, libavcodec/prores_raw.c (9.0.2):
+// Ported from FFmpeg's ProRes RAW decoder, libavcodec/prores_raw.c (9.1):
 //
 //	Copyright (c) 2023-2025 Paul B Mahol
 //	Copyright (c) 2025 Lynne

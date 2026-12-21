@@ -1,4 +1,4 @@
-// Ported from FFmpeg 9.0.2, LGPL 2.1 or later: libavcodec/prores_raw.c,
+// Ported from FFmpeg 9.1, LGPL 2.1 or later: libavcodec/prores_raw.c,
 // libavcodec/proresdsp.c and libavcodec/simple_idct_template.c.
 //
 //	Copyright (c) 2001 Michael Niedermayer
@@ -7,7 +7,10 @@
 
 package prr
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"math"
+)
 
 // scan is the raster position of each scan position
 // (ff_prores_interlaced_scan).
@@ -25,30 +28,23 @@ var scan = [blockCoeffs]uint8{
 // Step is the quantisation step at a scan position, before a tile's scale.
 func (f *Frame) Step(scanPosition int) int { return int(f.QuantMatrix[scan[scanPosition]]) }
 
-// Inverse DCT constants: cos(i*pi/16)*sqrt(2) in 15-bit fixed point, and
-// the rounding of its two passes (simple_idct_template.c, 12 bits).
+// Inverse DCT constants: cos(i*pi/16)*sqrt(2) in 14-bit fixed point, and
+// the scaling of its two passes (simple_idct_template.c, 16 bits).
 const (
-	w1, w2, w3, w4, w5, w6, w7 = 45451, 42813, 38531, 32767, 25746, 17734, 9041
+	w1, w2, w3, w4, w5, w6, w7 = 22725, 21407, 19265, 16384, 12873, 8867, 4520
 
-	rowShift = 16
-	colShift = 17
+	rowShift = 13
+	colShift = 15
 )
 
 // Conversion of the inverse DCT's output to samples (proresdsp.c).
 const (
 	// levelShift moves the middle of the signed range to that of the
 	// unsigned one.
-	levelShift = 8192
-	// codeScale and codeOffset widen a 12-bit result to a 16-bit code.
-	codeScale  = 16
-	codeOffset = 16
+	levelShift = 1 << 15
 	maxCode    = 1<<16 - 1
 	// segmentBits is the length of a linearisation curve segment, log2.
 	segmentBits = 13
-	// dcOffset is added to every DC coefficient. FFmpeg's shader for the
-	// same decoder does without; at usual scales it changes a code by less
-	// than one in a thousand.
-	dcOffset = 1
 
 	bytesPerSample = 2
 	cfaSide        = 2
@@ -65,9 +61,9 @@ func (f *Frame) DecodeTile(t Tile, c *Coefficients, out []byte) {
 			for p, raster := range scan {
 				block[raster] = coeffs[p*t.Blocks+b]
 			}
-			block[0] += dcOffset
 			for r := range block {
-				block[r] = block[r] * int32(f.QuantMatrix[r]) * int32(c.Scale) >> 1
+				v := block[r] * int32(f.QuantMatrix[r]) * int32(c.Scale)
+				block[r] = min(max(v, math.MinInt16), math.MaxInt16)
 			}
 			inverseDCT(&block)
 			f.putBlock(&block, x+b*blockSide*cfaSide, y, out)
@@ -83,7 +79,7 @@ func (f *Frame) putBlock(block *[blockCoeffs]int32, x, y int, out []byte) {
 		if sx >= f.Header.Width || sy >= f.Header.Height {
 			continue
 		}
-		code := uint32(min(max(v*codeScale-codeOffset, 0), maxCode))
+		code := uint32(min(max(v+levelShift, 0), maxCode))
 		binary.LittleEndian.PutUint16(out[(sy*f.Header.Width+sx)*bytesPerSample:], f.linear(code))
 	}
 }
@@ -103,23 +99,21 @@ func (f *Frame) linear(code uint32) uint16 {
 // inverseDCT transforms a dequantised block in place: rows, then columns.
 func inverseDCT(b *[blockCoeffs]int32) {
 	for i := 0; i < blockCoeffs; i += blockSide {
-		inversePass(b, i, 1, 1<<(rowShift-1), rowShift)
+		inversePass(b, i, 1, rowShift)
 	}
 	for i := range blockSide {
-		b[i] += levelShift
-		const rounding = (1 << (colShift - 1)) / w4 * w4
-		inversePass(b, i, blockSide, rounding, colShift)
+		inversePass(b, i, blockSide, colShift)
 	}
 }
 
 // inversePass is one eight-point inverse DCT over b[at], b[at+stride] and so
-// on. Overflow wraps, as in the original.
-func inversePass(b *[blockCoeffs]int32, at, stride int, rounding int32, shift uint) {
+// on, divided by 1<<shift. Overflow wraps, as in the original.
+func inversePass(b *[blockCoeffs]int32, at, stride int, shift uint) {
 	var c [blockSide]int32
 	for i := range c {
 		c[i] = b[at+i*stride]
 	}
-	even := c[0]*w4 + rounding
+	even := c[0]*w4 + 1<<(shift-1)
 	a0 := even + w2*c[2] + w4*c[4] + w6*c[6]
 	a1 := even + w6*c[2] - w4*c[4] - w2*c[6]
 	a2 := even - w6*c[2] - w4*c[4] + w2*c[6]

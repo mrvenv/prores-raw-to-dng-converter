@@ -1,2 +1,0 @@
-# Applied to the FFmpeg source as is: Windows line endings would break it.
-*.patch -text

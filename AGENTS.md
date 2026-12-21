@@ -155,7 +155,6 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 - The version is set only in `VERSION` and reaches code only through `internal/version.Version` (linked with `-ldflags -X`); nothing else hard-codes a version.
 - A push to `main` publishes a release, a push to `dev` a beta (the push and pull-request triggers are commented out for now: workflows run only by hand); after a release, `VERSION` is bumped before anything else lands (`CONTRIBUTING.md`, "Releasing").
 - The bundled ffmpeg is built only by `scripts/build-ffmpeg.sh`; archives are built only by `scripts/package.sh`. Workflows and the `Makefile` call these scripts and hold no build logic of their own.
-- A fix to FFmpeg is a `.patch` file in `scripts/ffmpeg-patches/`, never an edit of `third_party/src`.
 - When the pipeline starts using a new ffmpeg codec, muxer or filter, it is added to `CONFIGURE_FLAGS` in `scripts/build-ffmpeg.sh`, or the released app will lack it.
 - rawconv is GPL 3.0 (`LICENSE`). A new dependency must be GPL-3.0-compatible (MIT, BSD, Apache-2.0, LGPL, GPL-3.0); anything bundled into an archive ships with its own license file next to it.
 - Shell scripts start with `set -euo pipefail`, name their constants with `readonly`, and are English like the rest.
@@ -191,7 +190,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `VERSION`            | Version of the next release, the only place it is set (`CONTRIBUTING.md`)                         |
 | `LICENSE`            | GPL 3.0 for rawconv; shipped in every release archive. Bundled ffmpeg is LGPL 2.1, Fyne BSD 3-Clause |
 | `FyneApp.toml`, `Icon.png` | App name, ID and icon for `fyne package`                                                      |
-| `scripts/`           | `build-ffmpeg.sh` (static LGPL ffmpeg from pinned source and `ffmpeg-patches/`), `package.sh` (release archive), `code-changed.sh` (is there anything to release)           |
+| `scripts/`           | `build-ffmpeg.sh` (static LGPL ffmpeg from pinned source), `package.sh` (release archive), `code-changed.sh` (is there anything to release)           |
 | `.github/workflows/` | `ci.yml` (gofmt, vet, race tests on PRs), `release.yml` (release on `main`, beta on `dev`)          |
 | `.github/ISSUE_TEMPLATE/` | Issue forms: bug report, camera report                                                        |
 | `bin/`, `dist/`, `samples/`, `third_party/` | Build output, release archives, sample clips, bundled ffmpeg: git-ignored, never committed |

@@ -94,7 +94,7 @@ clip.mov ──ffmpeg -c copy──▶ packets ──▶ prr.ParseHeader (WB, ma
 `convert.Convert` probes the clip and runs two ffmpeg processes: one copies the
 raw `prrf` packets, whose headers give each frame's black and white levels,
 white balance, colour matrix and gain; the other decodes to `bayer_rggb16le`
-with `-thread_type slice` (ffmpeg's default frame threading keeps the
+with `-thread_type slice` (before 9.1 ffmpeg's default frame threading keeps the
 `prores_raw` decoder on one core).
 Frames are paired by index and written by a worker pool.
 
@@ -154,12 +154,12 @@ same bytes; Atomos recorders end about 4% of tiles with a spare code, so there o
 the coefficients match. Two things to know:
 
 - After the last non-zero coefficient the stream just stops, and zeros pad the byte.
-  FFmpeg 9.0.2 reads that padding as extra coefficients of +1, so an unpatched
-  FFmpeg differs from us in a few blocks; the [bundled one](#bundled-ffmpeg) has a fix.
-  We end tiles as cameras do.
-- FFmpeg's C decoder adds 1 to every DC coefficient, its shader does not. We
-  requantise DC without it: Apple's own render of a clip and its half-size copy
-  have the same mean colour within 0.15 of 255 levels.
+  FFmpeg before 9.1 reads that padding as extra coefficients of +1, so its picture
+  differs in a few blocks, more so in a clip we made smaller. We end tiles as cameras
+  do.
+- FFmpeg before 9.1 also adds 1 to every DC coefficient. We requantise DC without
+  it: Apple's own render of a clip and its half-size copy have the same mean colour
+  within 0.15 of 255 levels.
 
 `rawconv-cli -passthrough-test` checks a real clip: every coefficient must survive
 requantisation to its own scale.
@@ -326,13 +326,13 @@ checksum, configure flags), as the LGPL requires. `--disable-autodetect` turns
 threading off too, so the script enables it per platform (pthreads, Win32
 threads on Windows): without it the decoder runs on one core.
 
-`scripts/ffmpeg-patches/` holds fixes the pinned version lacks; the script applies
-them, and each archive ships them as `ffmpeg-*.patch`. `prores_raw-padding.patch`
-stops the ProRes RAW decoder from reading padding as coefficients. Delete a patch
-once FFmpeg has the fix: the build stops when one no longer applies.
+Keep it at 9.1 or later: that release fixed the end of a component (above) and made
+the inverse DCT exact to about 2 of 65535. `internal/prr/pixels.go` is a port of the
+same inverse DCT, so when FFmpeg changes it, port the change and compare the sensels
+again.
 
-CI caches the build per platform, keyed by the hash of the script and the patches:
-changing the version, the flags, the script or a patch rebuilds it. When the pipeline starts using a
+CI caches the build per platform, keyed by the script's hash: changing the
+version, the flags or the script rebuilds it. When the pipeline starts using a
 new codec, muxer or filter, add it to `CONFIGURE_FLAGS` in the script.
 
 ### Building an archive locally
@@ -344,7 +344,7 @@ make dist       # dist/rawconv-<VERSION>-dev-<os>-<arch>.zip / .tar.xz
 ```
 
 On Windows run these from an MSYS2 MINGW64 shell with `make`, `zip`, `curl`
-`patch` and `mingw-w64-x86_64-gcc` installed.
+and `mingw-w64-x86_64-gcc` installed.
 
 ### Release files
 
@@ -354,7 +354,6 @@ On Windows run these from an MSYS2 MINGW64 shell with `make`, `zip`, `curl`
 | `internal/version` | The variable the version is linked into |
 | `FyneApp.toml`, `Icon.png` | App name, ID and icon for `fyne package` |
 | `scripts/build-ffmpeg.sh` | Builds the bundled ffmpeg |
-| `scripts/ffmpeg-patches/` | Fixes applied to its source |
 | `scripts/code-changed.sh` | Tells whether there is anything new to release |
 | `scripts/package.sh` | Builds the archive for the current platform |
 | `.github/workflows/ci.yml` | gofmt, vet, `go test -race` on PRs and before every release |

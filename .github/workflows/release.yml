@@ -184,7 +184,7 @@ jobs:
         with:
           msystem: MINGW64
           path-type: inherit
-          install: make diffutils patch zip curl mingw-w64-x86_64-gcc
+          install: make diffutils zip curl mingw-w64-x86_64-gcc
 
       - name: Install Fyne system libraries (Linux)
         if: runner.os == 'Linux'
@@ -202,7 +202,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.FFMPEG_DIR }}
-          key: ffmpeg-${{ matrix.platform }}-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-patches/*') }}
+          key: ffmpeg-${{ matrix.platform }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
 
       - name: Build ffmpeg
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
