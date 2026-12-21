@@ -241,6 +241,9 @@ func TestPartHasItsSoundAndTimecode(t *testing.T) {
 	if _, err := m.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if err := m.Release(); err != nil {
+		t.Error(err)
+	}
 	if err := out.Close(); err != nil {
 		t.Fatal(err)
 	}
