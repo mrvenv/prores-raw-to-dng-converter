@@ -12,29 +12,31 @@ sent unless you agree; [Privacy](PRIVACY.md) lists what that is.
 ## Convert
 
 1. **Add clips.** Drop `.mov` or `.mp4` files or whole folders onto the window,
-   or use **Add clips…** and **Add folder…**. Subfolders are searched too, so
-   you can drop a whole card.
-2. **Choose the output folder.** The default is `Movies/CinemaDNG` in your home
+   or use **Clips…** and **Folder…**. Subfolders are searched too, so
+   you can drop a whole card. Select a clip to see its [preview](#preview);
+   **Remove** or the Delete key takes it off the list, and the file stays.
+2. **Choose the output folder** under **Save to**. The default is `Movies/CinemaDNG` in your home
    folder.
-3. **Choose the format.** **CinemaDNG** is the default and what the next steps are
+3. **Choose the format** under **Convert to**. **CinemaDNG** is the default and what the next steps are
    about; the other one is [ProRes RAW (smaller)](#smaller-prores-raw).
 4. **Choose the compression.** **12-bit** is a good default.
    The **Resolve only** modes are smaller but visibly softer;
-   [Compression](COMPRESSION.md) explains them all. **Total** below the
-   menu shows how much space the whole list will take. The app measures it on the
-   first frame of each clip, so it appears after a few seconds.
+   [Compression](COMPRESSION.md) explains them all. The list shows the size of
+   each clip before and after, and the lines above **Save to** the size of the whole list.
+   The app measures it on the first frame of each clip, so it appears after a few seconds.
 5. **Keep or skip the audio** with **Extract audio (WAV)**.
 6. **Leave Exposure on Automatic**, unless clips from your camera came out
    too bright or too dark; see [Exposure](#exposure).
-7. **Press Convert.** Each clip has its own progress bar; the one below the
-   estimate covers the whole list.
+7. **Press Convert.** Each clip has its own progress bar in the list; the one at
+   the bottom of the window covers the whole list.
 
 If the output disk looks too small for the list, the app asks before it starts.
-When the list is finished, you get a system notification; **Open** next to the
+When the list is finished, you get a system notification; **Open** below the
 output folder shows the result.
 
-**Cancel** stops the conversion and leaves the frames already written on disk.
-The app remembers the output folder, format, size and compression for next time.
+**Cancel**, in place of **Convert**, stops the conversion and leaves the frames already written on disk.
+The app remembers the output folder, format, size and compression for next time, and the
+sizes of the window, the list and the log. Drag their edges to change them.
 
 ## Smaller ProRes RAW
 
@@ -60,19 +62,20 @@ small enough is copied without loss.
 
 ## Preview
 
-**Preview** next to a clip shows its first frame before you convert anything. On
-the left of the line is the original, on the right what the chosen compression
-leaves of it, with the size of one frame. *Limited by noise* means the clip cannot
+The middle of the window shows the first frame of the selected clip before you convert
+anything. On the left of the line is the original, on the right what the chosen settings
+leave of it, with the size of one frame. *Limited by noise* means the clip cannot
 reach the chosen ratio without banding, so two modes may give the
 [same size](COMPRESSION.md#how-the-modes-differ).
 
-![The preview window at 200%: the original left of the line, Resolve only 16:1 right of it](images/preview.png)
+![The preview at 200%: the original left of the line, Resolve only 16:1 right of it](images/preview.png)
 
 - **Drag the line** to compare the two sides.
-- **Zoom to 100% or 200%** to judge detail and grain, and drag the picture to
-  move around.
-- **Compression** and **Exposure** are the same menus as in the main window: what
-  you choose here is used when you convert.
+- **Zoom to 100% or 200%** to judge detail and grain. To zoom freely, pinch on a Mac's
+  trackpad, or scroll while you hold Shift, Ctrl or Cmd.
+- **Drag or scroll** the zoomed picture to move around.
+- **Change the settings** on the right, and the preview follows.
+- **Use the arrow keys** in the list to go from clip to clip.
 
 Bright areas such as the sky keep their detail here; what is pure white is blown
 out in the clip itself.

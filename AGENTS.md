@@ -73,7 +73,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 
 1. **Names speak for themselves.** Names express intent: `ParseHeader`, `HasProResRAW`, `writeFrame`. Short names (`p`, `t`, `n`) only in a small scope or as receivers. Name length is proportional to scope.
 2. **Small functions.** A function does one thing, at one level of abstraction. If it needs a comment saying what it does, split it.
-3. **Single responsibility.** A package changes for one reason. The UI (`main.go`, `cmd/`) contains no conversion logic; logic lives in `internal/`.
+3. **Single responsibility.** A package changes for one reason. The UI (package `main`, `cmd/`) contains no conversion logic; logic lives in `internal/`.
 4. **DRY, without fanaticism.** Remove duplication when the abstraction is justified; no premature abstractions for a single call site.
 5. **Reads top to bottom.** The main thing on top, details below.
 6. **Zero magic.** Numeric and string constants go into named constants (`const` blocks, typed constants for enums).
@@ -137,7 +137,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 - Arguments are passed as a slice, never through a shell.
 - `internal/convert` runs no processes and knows no ffmpeg flags: it reads a clip only through `convert.Source` (probe, packet stream, frame stream, audio). The one exception is ProRes RAW output (`recompress.go`), which copies the container and so reads the file itself through `internal/mov`. `ffmpeg.Tools` is the desktop Source; a platform that cannot start processes (iOS, Android) gets its own Source, not branches inside `convert`. Every ffmpeg argument list lives in `internal/ffmpeg` (`stream.go`).
 
-## GUI (`main.go`, Fyne)
+## GUI (package `main`, Fyne)
 
 - The GUI is a thin layer over `internal/convert`: no format or pipeline logic in it.
 - Settings persist through `app.Preferences()` under named keys.
@@ -178,12 +178,18 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 
 | Path                 | What it is                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------------- |
-| `main.go`            | Desktop app: clip list, drag and drop, output folder, progress, log                                 |
-| `preview.go`         | Preview window: first frame, original against the chosen compression, zoom; its menus mirror the main window's |
+| `main.go`            | Desktop app: UI text, menus' choices, running a conversion and showing its progress                 |
+| `window.go`          | Layout of the window: clips left, preview middle, settings right, progress and log below; panes that keep their size (`keptSplit`) |
+| `cliplist.go`        | The clip list: rows, adding, selecting, removing, probing                                           |
+| `estimate.go`        | Expected size of each clip and of the list                                                          |
+| `picker.go`          | File and folder dialogs, sized to the window; every dialog that picks a path is shown with `showPicker` |
+| `pinch_*`            | `watchPinch`: trackpad pinches, which Fyne does not report (macOS)                                  |
+| `preview.go`         | Preview of the selected clip: first frame, original against the chosen settings, zoom               |
+| `screen_*.go`        | `fillScreen`: opens the window as large as the screen (macOS, Windows)                              |
 | `support.go`, `assets/` | The app's support strip: donation link and its animated logo                                   |
 | `statistics.go`      | Consent to anonymous usage statistics: the question, the menu, sending an event after a conversion   |
 | `docs/index.html`, `docs/_config.yml`, `docs/_layouts/`, `docs/_includes/`, `docs/site/` | GitHub Pages site: landing page, the layout that shows `docs/*.md`, and the analytics script both load (`CONTRIBUTING.md`, "Website") |
-| `docs/images/`       | Screenshots the docs show; `app.png` (main window) and `preview.png` are retaken when their window changes |
+| `docs/images/`       | Screenshots the docs show; `app.png` (during a conversion) and `preview.png` (zoomed preview) are retaken when the window changes |
 | `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-format`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-target-ratio`, `-target-size`, `-profile`, `-force`, `-passthrough-test`, `-version`)                |
 | `cmd/prrinfo/`       | Debug tool: prints `prrf` frame headers and the derived DNG colour tags; needs no ffmpeg            |
 | `Makefile`           | `build`, `dev` (open the app with the bundled ffmpeg), `test`, `ffmpeg` (bundled ffmpeg), `dist` (release archive for this platform), `clean`     |

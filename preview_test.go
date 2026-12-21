@@ -58,7 +58,7 @@ func (oneFrameSource) Frames(context.Context, string, int) (ffmpeg.Stream, error
 func (oneFrameSource) ExtractAudio(context.Context, ffmpeg.AudioRequest) error { return nil }
 
 // openTestPreview opens the preview of a clip from the given camera.
-func openTestPreview(t *testing.T, maker, model string) (*ui, *previewWindow) {
+func openTestPreview(t *testing.T, maker, model string) (*ui, *previewPane) {
 	t.Helper()
 	a := test.NewTempApp(t)
 	u := &ui{app: a, win: a.NewWindow("")}
@@ -67,8 +67,6 @@ func openTestPreview(t *testing.T, maker, model string) (*ui, *previewWindow) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.preview = newPreviewWindow(u, "clip.mov", func() {})
-	u.preview.win.Show()
 	u.preview.loaded(preview, nil)
 	u.preview.work.Wait()
 	return u, u.preview
@@ -77,7 +75,7 @@ func openTestPreview(t *testing.T, maker, model string) (*ui, *previewWindow) {
 // expectResult waits for the calculation and checks that it shows c. The
 // test driver runs fyne.Do on the calling goroutine, so nothing else may
 // touch the widgets until the calculation ends.
-func expectResult(t *testing.T, p *previewWindow, c dng.Compression) {
+func expectResult(t *testing.T, p *previewPane, c dng.Compression) {
 	t.Helper()
 	p.work.Wait()
 	if !strings.HasPrefix(p.result.Text, c.Label()) || p.view.view.Restored == nil {
@@ -85,34 +83,20 @@ func expectResult(t *testing.T, p *previewWindow, c dng.Compression) {
 	}
 }
 
-func TestPreviewFollowsMainWindowAndBack(t *testing.T) {
-	u, p := openTestPreview(t, "Nikon", "Z 9")
+func TestPreviewFollowsSettings(t *testing.T) {
+	u, p := openTestPreview(t, "Panasonic", "DC-GH7")
 	expectResult(t, p, dng.LosslessJPEG12)
-
-	p.compression.SetSelected(dng.LosslessJPEG.Label())
-	expectResult(t, p, dng.LosslessJPEG)
-	if u.compression.Selected != dng.LosslessJPEG.Label() {
-		t.Errorf("main window still has %q", u.compression.Selected)
-	}
 	u.compression.SetSelected(dng.Uncompressed.Label())
 	expectResult(t, p, dng.Uncompressed)
-
-	p.exposure.SetSelected(exposureText(2))
-	if u.exposure.Selected != exposureText(2) || p.view.view.ExposureOffset != 2 {
-		t.Errorf("main window %q, picture %v, want +2", u.exposure.Selected, p.view.view.ExposureOffset)
-	}
-	p.win.Close()
-	if u.preview != nil {
-		t.Error("the closed preview is still kept")
-	}
-}
-
-func TestPreviewExposureOfCheckedCamera(t *testing.T) {
-	u, p := openTestPreview(t, "Panasonic", "DC-GH7")
 	u.exposure.SetSelected(exposureText(2))
-	if p.exposure.Disabled() || p.exposure.Selected != exposureText(2) || p.view.view.ExposureOffset != 2 {
-		t.Errorf("disabled %v, %q, picture %v, want +2", p.exposure.Disabled(), p.exposure.Selected, p.view.view.ExposureOffset)
+	if p.view.view.ExposureOffset != 2 {
+		t.Errorf("the picture has %v stops, want 2", p.view.view.ExposureOffset)
 	}
+	p.clear()
+	if p.view.preview != nil || p.content.Visible() {
+		t.Error("the preview still shows a clip")
+	}
+	u.compression.SetSelected(dng.LosslessJPEG.Label()) // nothing to preview
 }
 
 func TestPreviewDrag(t *testing.T) {
@@ -162,5 +146,32 @@ func TestPreviewSplitShowsItCanBeMoved(t *testing.T) {
 	v.MouseOut()
 	if v.overSplit {
 		t.Error("the split is still marked after the pointer left")
+	}
+}
+
+func TestPreviewZoom(t *testing.T) {
+	_, p := openTestPreview(t, "", "")
+	v := p.view
+	v.Resize(fyne.NewSize(400, 200))
+	v.draw(800, 400) // fits at 6.25 pixels a sensel
+	corner := &desktop.MouseEvent{}
+	corner.Position = fyne.NewPos(100, 0)
+	v.pinched(1.2)
+	if v.view.Zoom != zoomFit {
+		t.Error("a pinch elsewhere zoomed the picture")
+	}
+	v.MouseMoved(corner)
+	v.pinched(1.2)
+	if math.Abs(v.view.Zoom-7.5) > 1e-9 || v.view.CenterY >= centreOfFrame {
+		t.Errorf("zoom %v, centre %v: want 7.5 around the top", v.view.Zoom, v.view.CenterY)
+	}
+	before := v.view.CenterY
+	v.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, -20)})
+	if v.view.Zoom == zoomFit || v.view.CenterY <= before {
+		t.Error("scrolling does not move the picture")
+	}
+	v.pinched(0.1)
+	if v.view.Zoom != zoomFit {
+		t.Errorf("zoom %v, want the whole frame", v.view.Zoom)
 	}
 }

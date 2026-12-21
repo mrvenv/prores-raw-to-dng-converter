@@ -61,8 +61,13 @@ Open the pull request against `dev`. Before that:
 
 | Path | What it is |
 | --- | --- |
-| `main.go` | Desktop app (Fyne): clip list, drag and drop, output folder, progress, log |
-| `preview.go` | The preview window: first frame, split between original and compressed, zoom |
+| `main.go` | Desktop app (Fyne): UI text, running a conversion, progress |
+| `window.go` | Layout of the window and its panes |
+| `cliplist.go`, `estimate.go` | The clip list and the expected sizes |
+| `picker.go` | File and folder dialogs |
+| `preview.go` | The preview: first frame, split between original and compressed, zoom |
+| `pinch_*` | Zooming with the trackpad on macOS |
+| `screen_*.go` | Opening the window as large as the screen, per system |
 | `support.go`, `assets/` | The app's support strip and its animated logo |
 | `statistics.go` | Asking for consent and sending usage statistics |
 | `cmd/rawconv-cli` | Command-line converter |

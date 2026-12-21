@@ -1,0 +1,148 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+
+	"fyne.io/fyne/v2"
+
+	"rawconv/internal/convert"
+	"rawconv/internal/dng"
+	"rawconv/internal/transrate"
+)
+
+// clipSize is the expected size of c in the chosen format, or 0 while it is
+// not known. Call it on the UI thread, holding u.mu.
+func (u *ui) clipSize(c *clip) int64 {
+	if c.probe == nil {
+		return 0
+	}
+	if u.selectedFormat() == convert.FormatProResRAW {
+		target, err := transrate.ParseTarget(u.target.Text)
+		if err != nil {
+			return 0 // still being typed; run explains it
+		}
+		return convert.EstimateProResRAW(*c.probe, c.sourceSize, target)
+	}
+	frameBytes := c.frameBytes[compressionByLabel(u.compression.Selected)]
+	if frameBytes == 0 {
+		return 0
+	}
+	return convert.EstimateSize(*c.probe, frameBytes, 0)
+}
+
+// isMeasuring reports whether the size of c is being measured. Call it on
+// the UI thread, holding u.mu.
+func (u *ui) isMeasuring(c *clip) bool {
+	_, tried := c.frameBytes[compressionByLabel(u.compression.Selected)]
+	return c.probe != nil && !tried && u.selectedFormat() == convert.FormatCinemaDNG
+}
+
+// updateEstimate shows the expected size of every clip and of the whole
+// list in the chosen format. Call it on the UI thread.
+func (u *ui) updateEstimate() {
+	var source, total int64
+	known, unknown := 0, 0
+	measuring := false
+	u.mu.Lock()
+	for _, c := range u.clips {
+		size := u.clipSize(c)
+		if size == 0 {
+			unknown++
+			measuring = measuring || u.isMeasuring(c)
+			continue
+		}
+		known++
+		source += c.sourceSize
+		total += size
+	}
+	u.mu.Unlock()
+	u.list.Refresh()
+	switch {
+	case known > 0:
+		u.showEstimate(estimateText(source, total, known, unknown))
+	case measuring:
+		u.showEstimate(estimateMeasuring)
+	default:
+		u.showEstimate("")
+	}
+}
+
+// showEstimate shows text and makes room for it.
+func (u *ui) showEstimate(text string) {
+	u.estimate.SetText(text)
+	u.settings.Refresh()
+}
+
+// estimateText describes the size of the known clips together.
+func estimateText(source, total int64, known, unknown int) string {
+	noun := clipsWord
+	if known == 1 {
+		noun = clipWord
+	}
+	text := fmt.Sprintf(estimateFormat, convert.FormatSize(source), convert.FormatSize(total), known, noun)
+	if unknown > 0 {
+		text += fmt.Sprintf(unmeasuredFormat, unknown)
+	}
+	return text
+}
+
+// measureSizes compresses the first frame of every clip with the chosen
+// compression, in the background, for the size estimate: how far a clip can
+// be compressed depends on its noise. It replaces the run before it and
+// leaves the processor to a running conversion. Call it on the UI thread.
+func (u *ui) measureSizes() {
+	if u.stopMeasuring != nil {
+		u.stopMeasuring()
+		u.stopMeasuring = nil
+	}
+	if u.busy || u.toolErr != nil || u.tools.FFmpeg == "" || u.selectedFormat() == convert.FormatProResRAW {
+		return
+	}
+	compression := compressionByLabel(u.compression.Selected)
+	u.mu.Lock()
+	var todo []*clip
+	for _, c := range u.clips {
+		if _, tried := c.frameBytes[compression]; c.probe != nil && !tried {
+			todo = append(todo, c)
+		}
+	}
+	u.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	u.stopMeasuring = cancel
+	tools := u.tools
+	go func() {
+		defer cancel()
+		u.measuring.Lock()
+		defer u.measuring.Unlock()
+		for _, c := range todo {
+			frameBytes, err := measureFrame(ctx, tools, c.path, compression)
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				u.logf(probeErrorFormat, filepath.Base(c.path), err)
+			}
+			u.mu.Lock()
+			if c.frameBytes == nil {
+				c.frameBytes = map[dng.Compression]int64{}
+			}
+			c.frameBytes[compression] = frameBytes
+			u.mu.Unlock()
+			fyne.Do(u.updateEstimate)
+		}
+	}()
+}
+
+// measureFrame is the size of the first frame of the clip at path.
+func measureFrame(ctx context.Context, src convert.Source, path string, c dng.Compression) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	p, err := convert.LoadPreview(ctx, src, path)
+	if err != nil {
+		return 0, err
+	}
+	return p.FrameBytes(c)
+}

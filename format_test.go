@@ -36,7 +36,7 @@ func TestFormatShowsItsSettings(t *testing.T) {
 	u.win.Resize(fyne.NewSize(windowWidth, windowHeight))
 	driver := fyne.CurrentApp().Driver()
 	format, target := driver.AbsolutePositionForObject(u.format), driver.AbsolutePositionForObject(u.target)
-	if target.Y < format.Y+u.format.Size().Height || u.target.Size().Width != targetWidth {
+	if target.Y < format.Y+u.format.Size().Height {
 		t.Errorf("the size field is at %v, not below the format at %v", target, format)
 	}
 	u.target.SetText("30 GB")
@@ -55,7 +55,7 @@ func TestProResRAWEstimateAndSpace(t *testing.T) {
 	probe := &ffmpeg.Probe{Width: 5728, Height: 3024, Frames: 100}
 	u.clips = []*clip{{path: "a.mov", probe: probe, sourceSize: 60e9}, {path: "b.mov"}}
 	u.updateEstimate()
-	if want := "Total ≈ 30.0 GB for 1 clip (+1 not measured yet)"; u.estimate.Text != want {
+	if want := "60.0 GB → ≈ 30.0 GB\n1 clip (+1 not measured yet)"; u.estimate.Text != want {
 		t.Errorf("got %q, want %q", u.estimate.Text, want)
 	}
 	opt, err := u.options(t.TempDir())
@@ -105,9 +105,7 @@ func TestPreviewOfProResRAW(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.format.SetSelected(convert.FormatProResRAW.Label())
-	p := newPreviewWindow(u, path, func() {})
-	u.preview = p
-	p.win.Show()
+	p := u.preview
 	p.loaded(preview, nil)
 	expect := func(want string) {
 		t.Helper()
@@ -117,11 +115,8 @@ func TestPreviewOfProResRAW(t *testing.T) {
 		}
 	}
 	expect("50%")
-	p.target.SetText("70%")
+	u.target.SetText("70%")
 	expect("70%")
-	if u.target.Text != "70%" {
-		t.Errorf("main window still has %q", u.target.Text)
-	}
 	u.target.SetText("half")
 	p.work.Wait()
 	if !strings.HasPrefix(p.result.Text, "cannot preview") || p.view.view.Restored != nil {
@@ -129,7 +124,4 @@ func TestPreviewOfProResRAW(t *testing.T) {
 	}
 	u.format.SetSelected(convert.FormatCinemaDNG.Label())
 	expect("12-bit")
-	if !p.dngSettings.Visible() || p.rawSettings.Visible() {
-		t.Error("the preview kept the ProRes RAW settings")
-	}
 }

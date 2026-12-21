@@ -45,9 +45,9 @@ const (
 	defaultGIFDelay = 10 * gifDelayUnit
 )
 
-// supportFooter is the strip at the bottom of the window that links to the
+// supportStrip is the strip at the top of the window that links to the
 // author's donation page: the animated logo, a line of text and a link.
-func (u *ui) supportFooter() fyne.CanvasObject {
+func (u *ui) supportStrip() fyne.CanvasObject {
 	link, err := url.Parse(supportURL)
 	if err != nil {
 		panic(fmt.Sprintf("supportURL %q: %v", supportURL, err)) // a constant: a programmer error

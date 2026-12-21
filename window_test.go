@@ -1,0 +1,114 @@
+package main
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/test"
+
+	"rawconv/internal/convert"
+)
+
+// addTestClips queues empty files with the given names.
+func addTestClips(t *testing.T, u *ui, names ...string) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u.addPath(dir)
+	u.clipsAdded()
+}
+
+func TestSelectAndRemoveClips(t *testing.T) {
+	u := newTestUI(t)
+	expect := func(name string) {
+		t.Helper()
+		if u.preview.name.Text != name || !u.preview.content.Visible() || u.hint.Visible() {
+			t.Errorf("the preview shows %q, want %q", u.preview.name.Text, name)
+		}
+	}
+	addTestClips(t, u, "a.mov", "b.mov", "c.mov", "notes.txt")
+	expect("a.mov")
+	u.list.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	expect("b.mov")
+	u.list.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDelete})
+	expect("c.mov")
+	u.busy = true
+	u.removeSelected()
+	u.busy = false
+	if len(u.clips) != 2 {
+		t.Errorf("%d clips left: removed one during a conversion, or not the selected one", len(u.clips))
+	}
+	u.removeSelected()
+	expect("a.mov")
+	u.removeSelected()
+	if u.selected != nil || u.preview.content.Visible() || !u.hint.Visible() {
+		t.Error("the empty list does not invite to add clips")
+	}
+}
+
+// Only the preview grows with the window, and the sizes are remembered.
+func TestPanesKeepTheirSize(t *testing.T) {
+	u := newTestUI(t)
+	const tolerance = 8 // the thickness of Fyne's divider
+	near := func(got, want float64) bool { return math.Abs(got-want) <= tolerance }
+	for _, size := range []fyne.Size{{Width: 1200, Height: 800}, {Width: 2500, Height: 1400}, {Width: 1300, Height: 900}} {
+		u.win.Resize(size)
+		list, log := float64(u.listSplit.split.Leading.Size().Width), float64(u.logSplit.split.Trailing.Size().Height)
+		if !near(list, listWidth) || !near(log, logHeight) {
+			t.Errorf("at %v the list is %v wide and the log %v high", size, list, log)
+		}
+	}
+	u.listSplit.split.SetOffset(0.5)
+	dragged := u.listSplit.size()
+	u.win.Resize(fyne.NewSize(1700, 900))
+	if !near(u.listSplit.size(), dragged) {
+		t.Errorf("the list is %v wide, want %v as dragged", u.listSplit.size(), dragged)
+	}
+	u.saveLayout()
+	if got := u.app.Preferences().Float(prefListWidth); !near(got, dragged) {
+		t.Errorf("remembered %v, want %v", got, dragged)
+	}
+}
+
+func TestPickerFollowsWindow(t *testing.T) {
+	u := newTestUI(t)
+	d := dialog.NewFolderOpen(func(fyne.ListableURI, error) {}, u.win)
+	u.win.Resize(fyne.NewSize(1200, 800))
+	u.showPicker(d)
+	for _, size := range []fyne.Size{{Width: 1200, Height: 800}, {Width: 2000, Height: 1200}, {Width: 1300, Height: 700}} {
+		u.win.Resize(size)
+		popUp := test.WidgetRenderer(u.win.Canvas().Overlays().Top().(fyne.Widget)).Objects()[1]
+		covered := fyne.NewSize(size.Width*pickerPart, size.Height*pickerPart)
+		corner := fyne.NewPos((size.Width-covered.Width)/2, (size.Height-covered.Height)/2)
+		if popUp.Size() != covered || popUp.Position() != corner {
+			t.Errorf("in a window of %v the dialog is %v at %v", size, popUp.Size(), popUp.Position())
+		}
+	}
+	d.Hide()
+	if u.picker != nil {
+		t.Error("the closed dialog is still kept")
+	}
+}
+
+func TestSettingsStayInPlace(t *testing.T) {
+	u := newTestUI(t)
+	u.win.Resize(fyne.NewSize(windowWidth, windowHeight))
+	place := func() [2]fyne.Position {
+		driver := fyne.CurrentApp().Driver()
+		return [2]fyne.Position{driver.AbsolutePositionForObject(u.format), driver.AbsolutePositionForObject(u.outDir)}
+	}
+	before, width := place(), u.settings.Size().Width
+	u.format.SetSelected(convert.FormatProResRAW.Label())
+	u.showEstimate("60.0 GB → ≈ 30.0 GB\n1 clip (+1 not measured yet)")
+	if after := place(); after != before || u.settings.Size().Width != width || width != settingsWidth {
+		t.Errorf("the settings moved from %v to %v, width %v to %v", before, after, width, u.settings.Size().Width)
+	}
+}

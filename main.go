@@ -15,11 +15,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
-	"fyne.io/fyne/v2/storage"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"rawconv/internal/convert"
@@ -38,74 +34,89 @@ const (
 	prefFormat      = "format"     // the chosen convert.Format, as its String
 	prefTarget      = "target"     // the size field, as typed
 	prefStatistics  = "statistics" // statisticsOn, statisticsOff, or "" before the user has answered
+	prefListWidth   = "listWidth"
+	prefLogHeight   = "logHeight"
 )
 
 // Window and widget sizes.
 const (
-	windowWidth     = 820
-	windowHeight    = 640
-	logRowsVisible  = 6
+	// windowWidth and windowHeight are for systems where fillScreen does
+	// nothing.
+	windowWidth  = 1280
+	windowHeight = 800
+	// listWidth and logHeight are the sizes before the user drags them.
+	listWidth = 300
+	logHeight = 190
+	// settingsWidth has room for the widest settings of any format, so the
+	// column keeps its width when the format changes.
+	settingsWidth   = 340
+	logRowsVisible  = 3
+	totalBarHeight  = 6
+	percent         = 100
 	progressRefresh = 200 * time.Millisecond
-	// targetWidth is the width of the size field, which would otherwise be
-	// too narrow to read.
-	targetWidth = 150
 )
 
 // UI text.
 const (
-	appID             = "com.rawconv.app" // must match ID in FyneApp.toml
-	windowTitleFormat = "ProRes Raw to DNG Converter %s"
-	lookingForFFmpeg  = "Looking for ffmpeg…"
-	dropHint          = "Drop .mov files or folders here"
-	addClipsLabel     = "Add clips…"
-	addFolderLabel    = "Add folder…"
-	clearLabel        = "Clear"
-	chooseLabel       = "Choose…"
-	openLabel         = "Open"
-	outputLabel       = "Output:"
-	audioLabel        = "Extract audio (WAV)"
-	compressionLabel  = "Compression:"
-	exposureLabel     = "Exposure:"
-	formatLabel       = "Format:"
-	targetLabel       = "Size of each clip:"
-	targetHint        = "50% or 30 GB"
-	targetErrorTitle  = "Size of each clip"
-	targetErrorFormat = "%v.\n\nType a part of the source, such as 50%%, a size, such as 30 GB, or standard for the usual bitrate of ProRes RAW that is not HQ."
-	exposureAuto      = "Automatic"
-	exposureOneFormat = "%+.0f stop"
-	exposureFormat    = "%+.0f stops"
-	convertLabel      = "Convert"
-	cancelLabel       = "Cancel"
-	noOutputTitle     = "Output"
-	noOutputMessage   = "Choose an output folder first."
-	defaultOutSubdir  = "CinemaDNG"
-	moviesDir         = "Movies"
-	appleDoublePrefix = "._" // macOS resource-fork files next to clips on non-HFS volumes
-	statusQueued      = "queued"
-	statusConverting  = "converting…"
-	statusDone        = "done"
-	statusCancelled   = "cancelled"
-	statusError       = "error"
-	clipDoneFormat    = "✓ %s → %s (%d frames in %s, %.1f fps)"
-	clipErrorFormat   = "ERROR %s: %v"
-	statusSkipped     = "already converted"
-	finishedFormat    = "finished: %d of %d clips converted in %s"
-	skippedFormat     = ", %d already done"
-	notifyTitle       = "Conversion finished"
-	notifyFormat      = "%d of %d clips ready"
-	noFolderFormat    = "%s does not exist yet. It is created by the first conversion."
-	spaceTitle        = "Not enough space"
-	spaceFormat       = "The clips need about %s, but the output disk has only %s free.\n\nConvert anyway?"
-	estimateFormat    = "Total ≈ %s for %d %s"
-	estimateMeasuring = "Measuring the size…"
-	unmeasuredFormat  = " (+%d not measured yet)"
-	clipWord          = "clip"
-	clipsWord         = "clips"
-	probeErrorFormat  = "cannot read %s: %v"
-	ffmpegFoundFormat = "ffmpeg: %s  (%s)"
-	ffmpegMissingIcon = "⚠ "
-	placeholderName   = "clip"
-	placeholderStatus = "status"
+	appID               = "com.rawconv.app" // must match ID in FyneApp.toml
+	windowTitleFormat   = "ProRes Raw to DNG Converter %s"
+	lookingForFFmpeg    = "Looking for ffmpeg…"
+	dropHint            = "Drop ProRes RAW clips or folders here"
+	addClipsLabel       = "Clips…"
+	addFolderLabel      = "Folder…"
+	removeLabel         = "Remove"
+	clearLabel          = "Clear"
+	chooseLabel         = "Choose…"
+	openLabel           = "Open"
+	outputLabel         = "Save to"
+	audioLabel          = "Extract audio (WAV)"
+	compressionLabel    = "Compression"
+	exposureLabel       = "Exposure"
+	formatLabel         = "Convert to"
+	targetLabel         = "Size of each clip"
+	targetHint          = "50% or 30 GB"
+	targetErrorTitle    = "Size of each clip"
+	targetErrorFormat   = "%v.\n\nType a part of the source, such as 50%%, a size, such as 30 GB, or standard for the usual bitrate of ProRes RAW that is not HQ."
+	exposureAuto        = "Automatic"
+	exposureOneFormat   = "%+.0f stop"
+	exposureFormat      = "%+.0f stops"
+	convertLabel        = "Convert"
+	cancelLabel         = "Cancel"
+	noOutputTitle       = "Output"
+	noOutputMessage     = "Choose an output folder first."
+	defaultOutSubdir    = "CinemaDNG"
+	moviesDir           = "Movies"
+	appleDoublePrefix   = "._" // macOS resource-fork files next to clips on non-HFS volumes
+	statusQueued        = "queued"
+	statusConverting    = "converting…"
+	statusDone          = "done"
+	statusCancelled     = "cancelled"
+	statusError         = "error"
+	clipFailedFormat    = statusError + ": %v"
+	clipDoneFormat      = "✓ %s → %s (%d frames in %s, %.1f fps)"
+	clipErrorFormat     = "ERROR %s: %v"
+	statusSkipped       = "already converted"
+	finishedFormat      = "finished: %d of %d clips converted in %s"
+	skippedFormat       = ", %d already done"
+	notifyTitle         = "Conversion finished"
+	notifyFormat        = "%d of %d clips ready"
+	noFolderFormat      = "%s does not exist yet. It is created by the first conversion."
+	spaceTitle          = "Not enough space"
+	spaceFormat         = "The clips need about %s, but the output disk has only %s free.\n\nConvert anyway?"
+	estimateFormat      = "%s → ≈ %s\n%d %s"
+	estimateMeasuring   = "Measuring the size…"
+	unmeasuredFormat    = " (+%d not measured yet)"
+	clipWord            = "clip"
+	clipsWord           = "clips"
+	probeErrorFormat    = "cannot read %s: %v"
+	ffmpegFoundFormat   = "ffmpeg: %s  (%s)"
+	ffmpegMissingIcon   = "⚠ "
+	readyStatus         = "Ready"
+	overallFormat       = "%.0f%% · clip %d of %d · %s"
+	rowSizeFormat       = "%s → ≈ %s"
+	rowResolutionFormat = "%d×%d"
+	rowRateFormat       = " · %.4g fps"
+	rowSeparator        = " · "
 )
 
 // clipExtensions are the containers ProRes RAW is recorded in.
@@ -177,18 +188,6 @@ func exposureByLabel(label string) float64 {
 	return 0
 }
 
-// widestLabel is the label that takes the most room as regular text.
-func widestLabel(labels []string) string {
-	widest := ""
-	var width float32
-	for _, l := range labels {
-		if w := fyne.MeasureText(l, theme.TextSize(), fyne.TextStyle{}).Width; w > width {
-			widest, width = l, w
-		}
-	}
-	return widest
-}
-
 // compressionByLabel maps a select label back to its mode; unknown labels
 // fall back to the default.
 func compressionByLabel(label string) dng.Compression {
@@ -204,6 +203,8 @@ type clip struct {
 	path     string
 	status   string
 	progress float64
+	// converting is whether the clip is being converted now.
+	converting bool
 	// probe is filled in the background once ffmpeg is found, for the size
 	// estimate; nil until then or when the clip cannot be read.
 	probe *ffmpeg.Probe
@@ -219,15 +220,19 @@ type ui struct {
 	win   fyne.Window
 	mu    sync.Mutex
 	clips []*clip
-	list  *widget.List
+	list  *clipList
+	// selected is the clip in the preview, or nil.
+	selected *clip
 	// hint invites dropping clips; it shows only while the list is empty,
 	// since the list's rows do not cover it.
 	hint   *widget.Label
 	outDir *widget.Entry
 	// format offers convert.Formats by Label. Below it show either
 	// dngSettings or rawSettings.
-	format                   *widget.Select
+	format                   *widget.RadioGroup
 	dngSettings, rawSettings *fyne.Container
+	// settings is the column that holds all of them.
+	settings *fyne.Container
 	// target is the size to make ProRes RAW clips, as transrate.ParseTarget
 	// reads it.
 	target *widget.SelectEntry
@@ -246,10 +251,16 @@ type ui struct {
 	cancel       *widget.Button
 	addBtn       *widget.Button
 	addFolderBtn *widget.Button
+	removeBtn    *widget.Button
 	clearBtn     *widget.Button
-	total        *widget.ProgressBar
-	logBox       *widget.Entry
-	status       *widget.Label
+	// listSplit and logSplit hold the sizes the user gives the list and the
+	// log.
+	listSplit, logSplit *keptSplit
+	// picker is the open file dialog, or nil.
+	picker *dialog.FileDialog
+	total  *widget.ProgressBar
+	logBox *widget.Entry
+	status *widget.Label
 
 	tools   ffmpeg.Tools
 	toolErr error
@@ -259,8 +270,8 @@ type ui struct {
 	// one run at a time.
 	stopMeasuring context.CancelFunc
 	measuring     sync.Mutex
-	// preview is the open preview window, or nil.
-	preview *previewWindow
+	// preview shows the selected clip.
+	preview *previewPane
 	stop    context.CancelFunc
 
 	// statistics sends usage events, if the user agreed (statistics.go);
@@ -276,184 +287,14 @@ func main() {
 	u.build()
 	u.win.Resize(fyne.NewSize(windowWidth, windowHeight))
 	go u.detectFFmpeg()
-	a.Lifecycle().SetOnStarted(u.askStatistics)
+	a.Lifecycle().SetOnStarted(func() {
+		fillScreen(u.win)
+		watchPinch(u.preview.view.pinched)
+		u.askStatistics()
+	})
+	a.Lifecycle().SetOnStopped(u.saveLayout)
 	u.win.ShowAndRun()
 	u.sending.Wait() // at most telemetry.SendTimeout
-}
-
-func (u *ui) build() {
-	u.status = widget.NewLabel(lookingForFFmpeg)
-	u.status.Wrapping = fyne.TextWrapWord
-
-	u.list = widget.NewList(
-		func() int { u.mu.Lock(); defer u.mu.Unlock(); return len(u.clips) },
-		func() fyne.CanvasObject {
-			name := widget.NewLabel(placeholderName)
-			name.Truncation = fyne.TextTruncateEllipsis
-			status := container.NewHBox(widget.NewLabel(placeholderStatus), widget.NewButton(previewLabel, nil))
-			return container.NewVBox(container.NewBorder(nil, nil, nil, status, name), widget.NewProgressBar())
-		},
-		func(id widget.ListItemID, o fyne.CanvasObject) {
-			u.mu.Lock()
-			if id >= len(u.clips) {
-				u.mu.Unlock()
-				return
-			}
-			c := *u.clips[id]
-			u.mu.Unlock()
-			box := o.(*fyne.Container)
-			row := box.Objects[0].(*fyne.Container)
-			row.Objects[0].(*widget.Label).SetText(filepath.Base(c.path))
-			status := row.Objects[1].(*fyne.Container)
-			status.Objects[0].(*widget.Label).SetText(c.status)
-			status.Objects[1].(*widget.Button).OnTapped = func() { u.openPreview(c.path) }
-			box.Objects[1].(*widget.ProgressBar).SetValue(c.progress)
-		},
-	)
-	// A row's button opens its preview; selecting the row does nothing.
-	u.list.OnSelected = func(widget.ListItemID) { u.list.UnselectAll() }
-
-	u.addBtn = widget.NewButton(addClipsLabel, u.addFiles)
-	u.addFolderBtn = widget.NewButton(addFolderLabel, u.addFolder)
-	u.clearBtn = widget.NewButton(clearLabel, func() {
-		u.mu.Lock()
-		u.clips = nil
-		u.mu.Unlock()
-		u.refreshList()
-		u.updateEstimate()
-	})
-
-	u.outDir = widget.NewEntry()
-	u.outDir.SetText(u.app.Preferences().StringWithFallback(prefOutDir, defaultOutDir()))
-	u.outDir.OnChanged = func(s string) { u.app.Preferences().SetString(prefOutDir, s) }
-	browse := widget.NewButton(chooseLabel, func() {
-		d := dialog.NewFolderOpen(func(l fyne.ListableURI, err error) {
-			if err == nil && l != nil {
-				u.outDir.SetText(l.Path())
-			}
-		}, u.win)
-		if l, err := storage.ListerForURI(storage.NewFileURI(u.outDir.Text)); err == nil {
-			d.SetLocation(l)
-		}
-		d.Show()
-	})
-	open := widget.NewButton(openLabel, u.openOutDir)
-	u.audio = widget.NewCheck(audioLabel, nil)
-	u.audio.SetChecked(true)
-	u.estimate = widget.NewLabel("")
-	u.compression = widget.NewSelect(compressionLabels(), func(label string) {
-		u.app.Preferences().SetString(prefCompression, compressionByLabel(label).String())
-		u.updateEstimate()
-		u.measureSizes()
-		u.syncPreview()
-	})
-	// A Select is only as wide as its placeholder and cuts longer options
-	// off. The placeholder itself never shows: a mode is always selected.
-	u.compression.PlaceHolder = widestLabel(u.compression.Options)
-	saved, err := dng.ParseCompression(u.app.Preferences().StringWithFallback(prefCompression, dng.LosslessJPEG12.String()))
-	if err != nil {
-		saved = dng.LosslessJPEG12 // stale or hand-edited preference
-	}
-	u.compression.SetSelected(saved.Label())
-
-	u.exposure = widget.NewSelect(exposureLabels(), func(string) { u.syncPreview() })
-	u.exposure.PlaceHolder = widestLabel(u.exposure.Options)
-	u.exposure.SetSelected(exposureAuto)
-
-	format := u.buildFormat()
-
-	u.start = widget.NewButton(convertLabel, u.run)
-	u.start.Importance = widget.HighImportance
-	u.start.Disable()
-	u.cancel = widget.NewButton(cancelLabel, func() {
-		if u.stop != nil {
-			u.stop()
-		}
-	})
-	u.cancel.Disable()
-	u.total = widget.NewProgressBar()
-
-	u.logBox = widget.NewMultiLineEntry()
-	u.logBox.Wrapping = fyne.TextWrapWord
-	u.logBox.SetMinRowsVisible(logRowsVisible)
-
-	top := container.NewVBox(
-		u.status,
-		container.NewHBox(u.addBtn, u.addFolderBtn, u.clearBtn),
-	)
-	u.hint = widget.NewLabel(dropHint)
-	u.hint.Alignment = fyne.TextAlignCenter
-	listArea := container.NewStack(container.NewCenter(u.hint), u.list)
-	bottom := container.NewVBox(
-		container.NewBorder(nil, nil, widget.NewLabel(outputLabel), container.NewHBox(browse, open), u.outDir),
-		container.NewHBox(widget.NewLabel(formatLabel), format, u.estimate, layout.NewSpacer(), u.cancel, u.start),
-		container.NewStack(u.dngSettings, u.rawSettings),
-		u.total,
-		u.logBox,
-		widget.NewSeparator(),
-		u.supportFooter(),
-	)
-	u.win.SetContent(container.NewPadded(container.NewBorder(top, bottom, nil, nil, listArea)))
-	u.addStatisticsMenu()
-
-	u.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
-		for _, uri := range uris {
-			u.addPath(uri.Path())
-		}
-		u.refreshList()
-		u.probeClips()
-	})
-}
-
-// buildFormat makes the format menu and the settings of each format. The
-// other menus must exist already.
-func (u *ui) buildFormat() fyne.CanvasObject {
-	prefs := u.app.Preferences()
-	u.target = widget.NewSelectEntry(targetPresets)
-	u.target.SetPlaceHolder(targetHint)
-	u.target.SetText(prefs.StringWithFallback(prefTarget, defaultTarget))
-	u.target.OnChanged = func(s string) {
-		prefs.SetString(prefTarget, s)
-		u.updateEstimate()
-		u.syncPreview()
-	}
-	u.dngSettings = container.NewHBox(widget.NewLabel(compressionLabel), u.compression,
-		widget.NewLabel(exposureLabel), u.exposure, u.audio)
-	u.rawSettings = targetSettings(u.target)
-
-	u.format = widget.NewSelect(formatLabels(), func(label string) {
-		prefs.SetString(prefFormat, formatByLabel(label).String())
-		showFor(u.selectedFormat(), u.dngSettings, u.rawSettings)
-		u.updateEstimate()
-		u.measureSizes()
-		u.syncPreview()
-	})
-	u.format.PlaceHolder = widestLabel(u.format.Options)
-	saved, err := convert.ParseFormat(prefs.String(prefFormat))
-	if err != nil {
-		saved = convert.FormatCinemaDNG // not chosen yet, or a hand-edited preference
-	}
-	u.format.SetSelected(saved.Label())
-	return u.format
-}
-
-// targetSettings puts the size field in a row with its label.
-func targetSettings(target *widget.SelectEntry) *fyne.Container {
-	size := fyne.NewSize(targetWidth, target.MinSize().Height)
-	return container.NewHBox(widget.NewLabel(targetLabel), container.NewGridWrap(size, target))
-}
-
-// showFor shows the settings of format f and hides the other ones. Both must
-// be in one Stack: it lays out hidden ones too, so they are in place when
-// they show.
-func showFor(f convert.Format, forDNG, forProResRAW fyne.CanvasObject) {
-	if f == convert.FormatProResRAW {
-		forDNG.Hide()
-		forProResRAW.Show()
-		return
-	}
-	forProResRAW.Hide()
-	forDNG.Show()
 }
 
 // selectedFormat is CinemaDNG while the window is still being built.
@@ -464,12 +305,8 @@ func (u *ui) selectedFormat() convert.Format {
 	return formatByLabel(u.format.Selected)
 }
 
-// syncPreview passes the menus' choices on to the open preview.
-func (u *ui) syncPreview() {
-	if u.preview != nil {
-		u.preview.follow()
-	}
-}
+// syncPreview passes the menus' choices on to the preview.
+func (u *ui) syncPreview() { u.preview.follow() }
 
 // openOutDir shows the output folder in the system's file manager.
 func (u *ui) openOutDir() {
@@ -501,190 +338,6 @@ func fileURL(path string) (*url.URL, error) {
 	return &url.URL{Scheme: "file", Path: slashed}, nil
 }
 
-// refreshList redraws the clip list after clips were added or removed,
-// showing the drop hint only while it is empty. Call it on the UI thread.
-func (u *ui) refreshList() {
-	u.mu.Lock()
-	empty := len(u.clips) == 0
-	u.mu.Unlock()
-	if empty {
-		u.hint.Show()
-	} else {
-		u.hint.Hide()
-	}
-	u.list.Refresh()
-}
-
-// updateEstimate shows the expected size of the whole list, every measured
-// clip together, in the chosen compression. Call it on the UI thread.
-func (u *ui) updateEstimate() {
-	if u.selectedFormat() == convert.FormatProResRAW {
-		u.estimateProResRAW()
-		return
-	}
-	compression := compressionByLabel(u.compression.Selected)
-	var total int64
-	measured, unmeasured := 0, 0
-	measuring := false
-	u.mu.Lock()
-	for _, c := range u.clips {
-		frameBytes, tried := c.frameBytes[compression]
-		if frameBytes == 0 {
-			unmeasured++
-			measuring = measuring || c.probe != nil && !tried
-			continue
-		}
-		measured++
-		total += convert.EstimateSize(*c.probe, frameBytes, 0)
-	}
-	u.mu.Unlock()
-	if total == 0 {
-		text := ""
-		if measuring {
-			text = estimateMeasuring
-		}
-		u.estimate.SetText(text)
-		return
-	}
-	u.showEstimate(total, measured, unmeasured)
-}
-
-// estimateProResRAW is updateEstimate for ProRes RAW, whose size follows
-// from the target: nothing has to be measured.
-func (u *ui) estimateProResRAW() {
-	target, err := transrate.ParseTarget(u.target.Text)
-	if err != nil {
-		u.estimate.SetText("") // still being typed; run explains it
-		return
-	}
-	var total int64
-	known, unknown := 0, 0
-	u.mu.Lock()
-	for _, c := range u.clips {
-		if c.probe == nil {
-			unknown++
-			continue
-		}
-		known++
-		total += convert.EstimateProResRAW(*c.probe, c.sourceSize, target)
-	}
-	u.mu.Unlock()
-	if known == 0 {
-		u.estimate.SetText("")
-		return
-	}
-	u.showEstimate(total, known, unknown)
-}
-
-// showEstimate shows the size of measured clips together.
-func (u *ui) showEstimate(total int64, measured, unmeasured int) {
-	noun := clipsWord
-	if measured == 1 {
-		noun = clipWord
-	}
-	text := fmt.Sprintf(estimateFormat, convert.FormatSize(total), measured, noun)
-	if unmeasured > 0 {
-		text += fmt.Sprintf(unmeasuredFormat, unmeasured)
-	}
-	u.estimate.SetText(text)
-}
-
-// measureSizes compresses the first frame of every clip with the chosen
-// compression, in the background, for the size estimate: how far a clip can
-// be compressed depends on its noise. It replaces the run before it and
-// leaves the processor to a running conversion. Call it on the UI thread.
-func (u *ui) measureSizes() {
-	if u.stopMeasuring != nil {
-		u.stopMeasuring()
-		u.stopMeasuring = nil
-	}
-	if u.busy || u.toolErr != nil || u.tools.FFmpeg == "" || u.selectedFormat() == convert.FormatProResRAW {
-		return
-	}
-	compression := compressionByLabel(u.compression.Selected)
-	u.mu.Lock()
-	var todo []*clip
-	for _, c := range u.clips {
-		if _, tried := c.frameBytes[compression]; c.probe != nil && !tried {
-			todo = append(todo, c)
-		}
-	}
-	u.mu.Unlock()
-	ctx, cancel := context.WithCancel(context.Background())
-	u.stopMeasuring = cancel
-	tools := u.tools
-	go func() {
-		defer cancel()
-		u.measuring.Lock()
-		defer u.measuring.Unlock()
-		for _, c := range todo {
-			frameBytes, err := measureFrame(ctx, tools, c.path, compression)
-			if ctx.Err() != nil {
-				return
-			}
-			if err != nil {
-				u.logf(probeErrorFormat, filepath.Base(c.path), err)
-			}
-			u.mu.Lock()
-			if c.frameBytes == nil {
-				c.frameBytes = map[dng.Compression]int64{}
-			}
-			c.frameBytes[compression] = frameBytes
-			u.mu.Unlock()
-			fyne.Do(u.updateEstimate)
-		}
-	}()
-}
-
-// measureFrame is the size of the first frame of the clip at path.
-func measureFrame(ctx context.Context, src convert.Source, path string, c dng.Compression) (int64, error) {
-	if err := ctx.Err(); err != nil {
-		return 0, err
-	}
-	p, err := convert.LoadPreview(ctx, src, path)
-	if err != nil {
-		return 0, err
-	}
-	return p.FrameBytes(c)
-}
-
-// probeClips reads the size and frame count of every clip not measured
-// yet, in the background, and refreshes the estimate and the exposure menu
-// as each one arrives.
-// Call it on the UI thread, once ffmpeg is found.
-func (u *ui) probeClips() {
-	if u.toolErr != nil || u.tools.FFprobe == "" {
-		return
-	}
-	u.mu.Lock()
-	var todo []*clip
-	for _, c := range u.clips {
-		if c.probe == nil {
-			todo = append(todo, c)
-		}
-	}
-	u.mu.Unlock()
-	tools := u.tools
-	go func() {
-		for _, c := range todo {
-			p, err := tools.ProbeFile(context.Background(), c.path)
-			var file os.FileInfo
-			if err == nil {
-				file, err = os.Stat(c.path)
-			}
-			if err != nil {
-				u.logf(probeErrorFormat, filepath.Base(c.path), err)
-				continue
-			}
-			u.mu.Lock()
-			c.probe, c.sourceSize = &p, file.Size()
-			u.mu.Unlock()
-			fyne.Do(u.updateEstimate)
-		}
-		fyne.Do(u.measureSizes)
-	}()
-}
-
 // defaultOutDir is ~/Movies/CinemaDNG, or CinemaDNG in the working
 // directory when the home directory is unknown.
 func defaultOutDir() string {
@@ -711,111 +364,14 @@ func (u *ui) detectFFmpeg() {
 			u.status.SetText(ffmpegMissingIcon + err.Error())
 			return
 		}
-		u.status.SetText(fmt.Sprintf(ffmpegFoundFormat, t.FFmpeg, t.Version))
+		u.status.SetText(readyStatus)
+		u.logf(ffmpegFoundFormat, t.FFmpeg, t.Version)
 		u.start.Enable()
 		u.probeClips()
+		if u.selected != nil {
+			u.preview.open(u.selected.path)
+		}
 	})
-}
-
-func isClip(p string) bool {
-	return slices.Contains(clipExtensions, strings.ToLower(filepath.Ext(p))) &&
-		!strings.HasPrefix(filepath.Base(p), appleDoublePrefix)
-}
-
-// addPath queues a clip, or every clip under a folder. Unreadable paths are
-// logged, not fatal: the rest of a dropped batch still gets queued.
-func (u *ui) addPath(p string) {
-	st, err := os.Stat(p)
-	if err != nil {
-		u.logf("skip %s: %v", p, err)
-		return
-	}
-	var files []string
-	if st.IsDir() {
-		err := filepath.WalkDir(p, func(path string, d os.DirEntry, err error) error {
-			if err != nil {
-				u.logf("skip %s: %v", path, err)
-				return nil
-			}
-			if !d.IsDir() && isClip(path) {
-				files = append(files, path)
-			}
-			return nil
-		})
-		if err != nil {
-			u.logf("scan %s: %v", p, err)
-		}
-	} else if isClip(p) {
-		files = []string{p}
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-outer:
-	for _, f := range files {
-		for _, c := range u.clips {
-			if c.path == f {
-				continue outer
-			}
-		}
-		u.clips = append(u.clips, &clip{path: f, status: statusQueued})
-	}
-}
-
-func (u *ui) addFiles() {
-	d := dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
-		if err != nil || r == nil {
-			return
-		}
-		// Only the path is needed; the file was opened read-only, so a
-		// close error loses nothing.
-		_ = r.Close()
-		u.addPath(r.URI().Path())
-		u.refreshList()
-		u.probeClips()
-	}, u.win)
-	d.SetFilter(storage.NewExtensionFileFilter(clipFilterExtensions()))
-	d.Show()
-}
-
-// clipFilterExtensions lists clipExtensions in both cases, as the file
-// dialog filter matches case-sensitively.
-func clipFilterExtensions() []string {
-	var exts []string
-	for _, e := range clipExtensions {
-		exts = append(exts, e, strings.ToUpper(e))
-	}
-	return exts
-}
-
-func (u *ui) addFolder() {
-	dialog.ShowFolderOpen(func(l fyne.ListableURI, err error) {
-		if err == nil && l != nil {
-			u.addPath(l.Path())
-			u.refreshList()
-			u.probeClips()
-		}
-	}, u.win)
-}
-
-func (u *ui) setBusy(busy bool) {
-	u.busy = busy
-	u.measureSizes() // stops while converting, and goes on afterwards
-	listButtons := []*widget.Button{u.addBtn, u.addFolderBtn, u.clearBtn}
-	if busy {
-		u.start.Disable()
-		for _, b := range listButtons {
-			b.Disable()
-		}
-		u.cancel.Enable()
-		return
-	}
-	if u.toolErr == nil {
-		u.start.Enable()
-	}
-	for _, b := range listButtons {
-		b.Enable()
-	}
-	u.cancel.Disable()
 }
 
 // run converts the whole list, after asking when the disk looks too small.
@@ -914,9 +470,12 @@ func (u *ui) convertAll(queue []*clip, opt convert.Options) {
 			if ctx.Err() != nil {
 				break
 			}
-			res, err := u.convertClip(ctx, c, opt, func(part float64) {
+			res, err := u.convertClip(ctx, c, opt, func(part float64, state string) {
 				overall := (float64(i) + part) / float64(len(queue))
-				fyne.Do(func() { u.total.SetValue(overall) })
+				fyne.Do(func() {
+					u.total.SetValue(overall)
+					u.status.SetText(fmt.Sprintf(overallFormat, percent*overall, i+1, len(queue), state))
+				})
 			})
 			switch {
 			case err != nil: // convertClip has shown it
@@ -927,25 +486,29 @@ func (u *ui) convertAll(queue []*clip, opt convert.Options) {
 			}
 		}
 		cancelled := ctx.Err() != nil
+		summary := fmt.Sprintf(finishedFormat, converted, len(queue), convert.FormatDuration(time.Since(start)))
+		if skipped > 0 {
+			summary += fmt.Sprintf(skippedFormat, skipped)
+		}
 		fyne.Do(func() {
 			u.setBusy(false)
+			u.status.SetText(summary)
 			if !cancelled {
 				u.total.SetValue(1)
 				u.app.SendNotification(fyne.NewNotification(notifyTitle, fmt.Sprintf(notifyFormat, converted+skipped, len(queue))))
 			}
 		})
-		summary := fmt.Sprintf(finishedFormat, converted, len(queue), convert.FormatDuration(time.Since(start)))
-		if skipped > 0 {
-			summary += fmt.Sprintf(skippedFormat, skipped)
-		}
 		u.logf("%s", summary)
 	}()
 }
 
 // convertClip converts c, shows its state in the list and reports the part
-// done, 0..1, to progress.
-func (u *ui) convertClip(ctx context.Context, c *clip, opt convert.Options, progress func(float64)) (convert.Result, error) {
+// done, 0..1, and that state to progress.
+func (u *ui) convertClip(ctx context.Context, c *clip, opt convert.Options, progress func(part float64, state string)) (convert.Result, error) {
+	u.setConverting(c, true)
+	defer u.setConverting(c, false)
 	u.update(c, statusConverting, 0)
+	progress(0, statusConverting)
 	start := time.Now()
 	var last time.Time
 	part := 0.0
@@ -957,8 +520,9 @@ func (u *ui) convertClip(ctx context.Context, c *clip, opt convert.Options, prog
 		if total > 0 {
 			part = float64(done) / float64(total)
 		}
-		u.update(c, convert.Progress{Done: done, Total: total, Elapsed: time.Since(start)}.String(), part)
-		progress(part)
+		state := convert.Progress{Done: done, Total: total, Elapsed: time.Since(start)}.String()
+		u.update(c, state, part)
+		progress(part, state)
 	}
 	res, err := convert.Convert(ctx, u.tools, c.path, opt)
 	if ctx.Err() == nil && !res.Skipped {
@@ -968,11 +532,11 @@ func (u *ui) convertClip(ctx context.Context, c *clip, opt convert.Options, prog
 	case err != nil && ctx.Err() != nil:
 		u.update(c, statusCancelled, part)
 	case err != nil:
-		u.update(c, statusError, part)
+		u.update(c, fmt.Sprintf(clipFailedFormat, err), part)
 		u.logf(clipErrorFormat, filepath.Base(c.path), err)
 	case res.Skipped:
 		u.update(c, statusSkipped, 1)
-		progress(1)
+		progress(1, statusSkipped)
 	default:
 		elapsed := time.Since(start)
 		u.update(c, statusDone, 1)
@@ -982,9 +546,9 @@ func (u *ui) convertClip(ctx context.Context, c *clip, opt convert.Options, prog
 	return res, err
 }
 
-func (u *ui) update(c *clip, status string, progress float64) {
+func (u *ui) setConverting(c *clip, converting bool) {
 	u.mu.Lock()
-	c.status, c.progress = status, progress
+	c.converting = converting
 	u.mu.Unlock()
 	fyne.Do(func() { u.list.Refresh() })
 }

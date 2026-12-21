@@ -64,14 +64,14 @@ func TestEstimateUsesMeasuredFrames(t *testing.T) {
 	u.build()
 	u.compression.SetSelected(dng.Ratio8.Label())
 	probe := &ffmpeg.Probe{Width: 5728, Height: 3024, Frames: 100}
-	u.clips = []*clip{{probe: probe}}
+	u.clips = []*clip{{probe: probe, sourceSize: 2e9}}
 	u.updateEstimate()
 	if u.estimate.Text != estimateMeasuring {
 		t.Errorf("before measuring: %q", u.estimate.Text)
 	}
-	u.clips = append(u.clips, &clip{probe: probe, frameBytes: map[dng.Compression]int64{dng.Ratio8: frameBytes}})
+	u.clips = append(u.clips, &clip{probe: probe, sourceSize: 1e9, frameBytes: map[dng.Compression]int64{dng.Ratio8: frameBytes}})
 	u.updateEstimate()
-	if want := "Total ≈ 500 MB for 1 clip (+1 not measured yet)"; u.estimate.Text != want {
+	if want := "1.0 GB → ≈ 500 MB\n1 clip (+1 not measured yet)"; u.estimate.Text != want {
 		t.Errorf("got %q, want %q", u.estimate.Text, want)
 	}
 }
