@@ -179,8 +179,12 @@ way as a packet of a movie: `convert.rawClip` hides the difference. The size of 
 source is that of its files. `color.ToHeader` turns the DNG's colour tags back into a
 frame header, without the per-camera offset if rawconv wrote the DNG. `mov.Creator`
 makes the movie: video, a timecode track, and the folder's WAV as big-endian PCM in
-pieces of a second. The movie carries no camera name or other metadata yet, and the
-output has not been checked in DaVinci Resolve or Final Cut Pro.
+pieces of a second.
+
+The tags that describe the shot go into the movie from the `metadata.json` next to the
+frames or, without it, from the DNG's camera name (`cdng/metadata.go`). Without the camera's
+tags, DaVinci Resolve shows a GH7 clip in HLG and not V-Log. Binary tags, such as Apple's
+white balance tables by colour temperature, are not kept: ffprobe reads them as empty.
 
 ## Preview
 

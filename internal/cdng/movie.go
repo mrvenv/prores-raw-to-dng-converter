@@ -32,7 +32,10 @@ func (c *Clip) NewMovie(out mov.Output, tag string) (*Movie, error) {
 	if f.FrameRateN <= 0 || f.FrameRateD <= 0 {
 		return nil, errors.New("the frames do not say their frame rate")
 	}
-	clip := mov.Clip{Width: f.Width, Height: f.Height, Tag: tag, TimeScale: f.FrameRateN, FrameTime: f.FrameRateD}
+	clip := mov.Clip{
+		Width: f.Width, Height: f.Height, Tag: tag, TimeScale: f.FrameRateN, FrameTime: f.FrameRateD,
+		Metadata: movieMetadata(c.tags()),
+	}
 	for clip.TimeScale < minTimeScale {
 		clip.TimeScale, clip.FrameTime = clip.TimeScale*10, clip.FrameTime*10
 	}

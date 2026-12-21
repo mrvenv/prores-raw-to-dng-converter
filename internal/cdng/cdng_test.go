@@ -178,6 +178,36 @@ func TestMovie(t *testing.T) {
 	}
 }
 
+// A movie says about the shot what the clip the frames were made from said.
+func TestMovieMetadata(t *testing.T) {
+	dir := writeTestClip(t)
+	metadata := func() string {
+		c, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(movieMetadata(c.tags()))
+	}
+	fromFrames := fmt.Sprint([]mov.Metadata{mov.TextMetadata(tagMake, "Maker"), mov.TextMetadata(tagModel, "M1")})
+	if got := metadata(); got != fromFrames {
+		t.Errorf("without the file: %s", got)
+	}
+	write(t, filepath.Join(dir, MetadataFile), []byte("not JSON"))
+	if got := metadata(); got != fromFrames {
+		t.Errorf("with a damaged file: %s", got)
+	}
+	const fNumber, gamma = numberTagPrefix + "FNumber", "com.panasonic.Semi-Pro.metadata.xml"
+	write(t, filepath.Join(dir, MetadataFile), []byte(`{"format_tags": {"major_brand": "qt", "com.apple.binary": "",
+		"`+gamma+`": "<CaptureGamma>V-Log</CaptureGamma>", "`+tagModel+`": "GH7", "`+fNumber+`": "1.700000"}}`))
+	want := fmt.Sprint([]mov.Metadata{
+		mov.NumberMetadata(fNumber, 1.7), mov.TextMetadata(tagModel, "GH7"),
+		mov.TextMetadata(gamma, "<CaptureGamma>V-Log</CaptureGamma>"),
+	})
+	if got := metadata(); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
 func TestFrameNumber(t *testing.T) {
 	for name, want := range map[string]int{"a_000012.dng": 12, "7.dng": 7, "clip2_9_raw.dng": 9, "still.dng": 0} {
 		if got := frameNumber(name); got != want {
