@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"slices"
 
@@ -20,19 +21,30 @@ const minTimeScale = 1000
 type Movie struct {
 	creator *mov.Creator
 	audio   *wav.File // nil without sound
+	// sound is the part of audio that belongs to the frames.
+	sound io.Reader
 	// frames are the frames written, perSecond how many share a second of
 	// audio.
 	frames, perSecond int
 	second            []byte
 }
 
-// NewMovie starts a movie of the clip in out, with its frames tagged tag.
-func (c *Clip) NewMovie(out mov.Output, tag string) (*Movie, error) {
+// Picture describes the frames of a movie.
+type Picture struct {
+	Width, Height int
+	Tag           string // the codec's
+}
+
+// NewMovie starts a movie of the clip in out.
+func (c *Clip) NewMovie(out mov.Output, p Picture) (*Movie, error) {
 	f := c.first
 	if f.FrameRateN <= 0 || f.FrameRateD <= 0 {
 		return nil, errors.New("the frames do not say their frame rate")
 	}
-	clip := mov.Clip{Width: f.Width, Height: f.Height, Tag: tag, TimeScale: f.FrameRateN, FrameTime: f.FrameRateD}
+	clip := mov.Clip{
+		Width: p.Width, Height: p.Height, Tag: p.Tag, TimeScale: f.FrameRateN, FrameTime: f.FrameRateD,
+		Metadata: movieMetadata(c.tags()),
+	}
 	for clip.TimeScale < minTimeScale {
 		clip.TimeScale, clip.FrameTime = clip.TimeScale*10, clip.FrameTime*10
 	}
@@ -42,7 +54,7 @@ func (c *Clip) NewMovie(out mov.Output, tag string) (*Movie, error) {
 		if err != nil {
 			return nil, err
 		}
-		clip.FirstFrame, clip.DropFrame = tc.Start, tc.DropFrame
+		clip.FirstFrame, clip.DropFrame = tc.Start+c.skipped, tc.DropFrame
 	}
 	m := &Movie{perSecond: max(int(fps+0.5), 1)}
 	if c.audio != "" {
@@ -52,12 +64,29 @@ func (c *Clip) NewMovie(out mov.Output, tag string) (*Movie, error) {
 		}
 		clip.Audio = &mov.Audio{Channels: m.audio.Channels, SampleRate: m.audio.SampleRate, BitsPerSample: m.audio.BitsPerSample}
 		m.second = make([]byte, m.audio.SampleRate*m.audio.FrameSize())
+		if err := m.cutSound(c, fps); err != nil {
+			return nil, errors.Join(err, m.Release())
+		}
 	}
 	var err error
 	if m.creator, err = mov.NewCreator(out, clip); err != nil {
 		return nil, errors.Join(err, m.Release())
 	}
 	return m, nil
+}
+
+// cutSound leaves out the sound of the frames that c leaves out.
+func (m *Movie) cutSound(c *Clip, fps float64) error {
+	m.sound = m.audio
+	samples := func(frames int) int64 { return int64(math.Round(float64(frames) / fps * float64(m.audio.SampleRate))) }
+	start := samples(c.skipped)
+	if err := m.audio.Skip(start); err != nil {
+		return fmt.Errorf("read audio: %w", err)
+	}
+	if c.dropped > 0 {
+		m.sound = io.LimitReader(m.audio, (samples(c.skipped+len(c.frames))-start)*int64(m.audio.FrameSize()))
+	}
+	return nil
 }
 
 // WriteSample adds a frame, and a second of audio before every second of
@@ -78,7 +107,7 @@ func (m *Movie) writeSecond() (bool, error) {
 	if m.audio == nil {
 		return false, nil
 	}
-	n, err := io.ReadFull(m.audio, m.second)
+	n, err := io.ReadFull(m.sound, m.second)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return false, fmt.Errorf("read audio: %w", err)
 	}

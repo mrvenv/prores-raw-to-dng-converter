@@ -19,6 +19,7 @@ import (
 
 	"rawconv/internal/color"
 	"rawconv/internal/dng"
+	"rawconv/internal/media"
 	"rawconv/internal/prr"
 )
 
@@ -54,8 +55,11 @@ type Clip struct {
 	// latest change to any of the files.
 	audioSize int64
 	modified  time.Time
-	// first is the first frame, which describes the clip.
+	// first is the first frame of the folder, which describes the clip.
 	first *dng.Frame
+	// skipped and dropped are how many frames Part left out before and after
+	// the ones in frames.
+	skipped, dropped int
 }
 
 // IsClip reports whether path is a folder with frames directly in it.
@@ -118,6 +122,29 @@ func List(dir string) (*Clip, error) {
 		c.sizes = append(c.sizes, sizes[name])
 	}
 	return c, nil
+}
+
+// Part is the clip with only the frames r, which lies inside it.
+func (c *Clip) Part(r media.Range) *Clip {
+	part, total := *c, len(c.frames)
+	end := r.First + r.Frames(total)
+	part.frames, part.sizes = c.frames[r.First:end], c.sizes[r.First:end]
+	part.skipped, part.dropped = c.skipped+r.First, c.dropped+total-end
+	part.audioSize = int64(float64(c.audioSize) * float64(len(part.frames)) / float64(max(total, 1)))
+	return &part
+}
+
+// Header is the ProRes RAW header of the clip's frames.
+func (c *Clip) Header() (prr.Header, error) {
+	h, err := color.ToHeader(c.first)
+	if err != nil {
+		return h, err
+	}
+	frame, err := newFrame(h)
+	if err != nil {
+		return h, err
+	}
+	return frame.Header, nil
 }
 
 // lastNumber finds the last number in a file name without its extension.
@@ -194,12 +221,7 @@ func encode(ctx context.Context, f *dng.Frame) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	h.Vendor = frameHeaderName
-	align := tileAlign
-	if f.Width >= wideFrame {
-		align = wideTileAlign
-	}
-	frame, err := prr.NewFrame(h, align)
+	frame, err := newFrame(h)
 	if err != nil {
 		return nil, err
 	}
@@ -219,4 +241,14 @@ func encode(ctx context.Context, f *dng.Frame) ([]byte, error) {
 		return nil, err
 	}
 	return frame.WithTiles(tiles)
+}
+
+// newFrame is an empty frame for h with tiles as cameras have them.
+func newFrame(h prr.Header) (*prr.Frame, error) {
+	h.Vendor = frameHeaderName
+	align := tileAlign
+	if h.Width >= wideFrame {
+		align = wideTileAlign
+	}
+	return prr.NewFrame(h, align)
 }

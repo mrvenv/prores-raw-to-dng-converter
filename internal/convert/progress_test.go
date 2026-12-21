@@ -38,10 +38,10 @@ func TestFormatDuration(t *testing.T) {
 func TestEstimateSize(t *testing.T) {
 	const frameBytes = 2000
 	p := media.Probe{Frames: 30}
-	if got, want := EstimateSize(p, frameBytes, 0), int64(30*frameBytes); got != want {
+	if got, want := EstimateSize(p, frameBytes, Options{}), int64(30*frameBytes); got != want {
 		t.Errorf("all frames: got %d, want %d", got, want)
 	}
-	if got, want := EstimateSize(p, frameBytes, 5), int64(5*frameBytes); got != want {
+	if got, want := EstimateSize(p, frameBytes, Options{Range: media.Range{Count: 5}}), int64(5*frameBytes); got != want {
 		t.Errorf("5 frames: got %d, want %d", got, want)
 	}
 }

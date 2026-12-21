@@ -78,6 +78,17 @@ func ScaledQuant(scale float64) Quant {
 	return q
 }
 
+// Settings say how Encode quantises.
+type Settings struct {
+	Quant Quant
+	// Texture is how much it counts when a block loses its texture, 1 being
+	// the usual: some coefficients are rounded up for it (texture.go).
+	Texture float64
+	// NoiseSigma is the noise of the samples, whose loss Texture does
+	// not mind; 0 if it is not known.
+	NoiseSigma float64
+}
+
 // zigzag maps zigzag position to natural index (T.81 figure A.6).
 var zigzag = [BlockArea]int{
 	0, 1, 8, 16, 9, 2, 3, 10,
@@ -107,17 +118,17 @@ var dctBasis = func() (b [BlockSize][BlockSize]float64) {
 
 // Encode compresses samples laid out as height rows of width pixels, each
 // holding components interleaved 12-bit values.
-func Encode(samples []uint16, width, height, components int, q *Quant) ([]byte, error) {
+func Encode(samples []uint16, width, height, components int, s *Settings) ([]byte, error) {
 	if err := validate(len(samples), width, height, components); err != nil {
 		return nil, err
 	}
-	blocks := quantisedBlocks(samples, width, height, components, q)
+	blocks := quantisedBlocks(samples, width, height, components, s)
 	dcFreq, acFreq := symbolFrequencies(blocks, components)
 	dc, ac := jpegbits.BuildTable(dcFreq[:]), jpegbits.BuildTable(acFreq[:])
 
 	out := make([]byte, 0, len(samples)/2)
 	out = binary.BigEndian.AppendUint16(out, jpegbits.MarkerSOI)
-	out = appendDQT(out, q)
+	out = appendDQT(out, &s.Quant)
 	out = appendSOF1(out, width, height, components)
 	out = jpegbits.AppendDHT(out, &dc, classDC, tableID)
 	out = jpegbits.AppendDHT(out, &ac, classAC, tableID)
@@ -143,7 +154,7 @@ func validate(n, width, height, components int) error {
 
 // quantisedBlocks returns every block in scan order (MCU by MCU, the
 // components of an MCU in turn), coefficients in zigzag order.
-func quantisedBlocks(samples []uint16, width, height, components int, q *Quant) [][BlockArea]int32 {
+func quantisedBlocks(samples []uint16, width, height, components int, s *Settings) [][BlockArea]int32 {
 	blocksX, blocksY := width/BlockSize, height/BlockSize
 	blocks := make([][BlockArea]int32, 0, blocksX*blocksY*components)
 	var spatial [BlockArea]float64
@@ -156,7 +167,12 @@ func quantisedBlocks(samples []uint16, width, height, components int, q *Quant) 
 						spatial[y*BlockSize+x] = float64(samples[row+x*components+c]) - levelShift
 					}
 				}
-				blocks = append(blocks, quantise(forwardDCT(&spatial), q))
+				coefs := forwardDCT(&spatial)
+				block := quantise(coefs, &s.Quant)
+				if s.Texture > 0 {
+					s.keepTexture(&coefs, &block)
+				}
+				blocks = append(blocks, block)
 			}
 		}
 	}

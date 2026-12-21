@@ -51,3 +51,18 @@ func TestCreate(t *testing.T) {
 		t.Errorf("the timecode is wrong: %v, %v", offsets, err)
 	}
 }
+
+// The bytes are laid out as in a clip of a Panasonic GH7.
+func TestMetadataAtom(t *testing.T) {
+	got := metadataAtom([]Metadata{TextMetadata("a.b", "GH7"), NumberMetadata("c", 1.5)}).appendTo(nil)
+	want := "\x00\x00\x00\x81meta" +
+		"\x00\x00\x00\x21hdlr" + "\x00\x00\x00\x00\x00\x00\x00\x00mdta" + string(make([]byte, 13)) +
+		"\x00\x00\x00\x24keys" + "\x00\x00\x00\x00\x00\x00\x00\x02" + "\x00\x00\x00\x0bmdtaa.b" + "\x00\x00\x00\x09mdtac" +
+		"\x00\x00\x00\x3filst" +
+		"\x00\x00\x00\x1b\x00\x00\x00\x01" + "\x00\x00\x00\x13data\x00\x00\x00\x01\x00\x00\x00\x00GH7" +
+		"\x00\x00\x00\x1c\x00\x00\x00\x02" + "\x00\x00\x00\x14data\x00\x00\x00\x17\x00\x00\x00\x00\x3f\xc0\x00\x00"
+	want = string(u32(len(want))) + want[4:]
+	if string(got) != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

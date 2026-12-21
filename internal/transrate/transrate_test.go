@@ -26,7 +26,7 @@ func TestFitMeetsBudget(t *testing.T) {
 		var before float64
 		for _, ratio := range []float64{1, 0.8, 0.6, 0.5} {
 			budget := int(ratio * float64(len(pkt)))
-			f, err := Analyze(ctx, NewPool(4), pkt, budget)
+			f, err := Analyze(ctx, NewPool(4), pkt, Goal{Budget: budget})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -49,7 +49,7 @@ func TestFitMeetsBudget(t *testing.T) {
 			if _, err := CheckPassthrough(ctx, NewPool(4), out); err != nil {
 				t.Errorf("%s: the result does not decode: %v", name, err)
 			}
-			again, err := Analyze(ctx, NewPool(1), pkt, budget)
+			again, err := Analyze(ctx, NewPool(1), pkt, Goal{Budget: budget})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -62,7 +62,7 @@ func TestFitMeetsBudget(t *testing.T) {
 
 func TestFitImpossibleBudget(t *testing.T) {
 	pkt := testclip.Packet(testclip.HQ)
-	f, err := Analyze(context.Background(), NewPool(4), pkt, 1)
+	f, err := Analyze(context.Background(), NewPool(4), pkt, Goal{Budget: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestRequantizeTieTakesSmallerLevel(t *testing.T) {
 func TestAnalyzeStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Analyze(ctx, NewPool(1), testclip.Packet(testclip.HQ), 1); err == nil {
+	if _, err := Analyze(ctx, NewPool(1), testclip.Packet(testclip.HQ), Goal{Budget: 1}); err == nil {
 		t.Error("no error after cancelling")
 	}
 }

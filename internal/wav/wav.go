@@ -50,6 +50,15 @@ func (w *File) Close() error { return w.file.Close() }
 // FrameSize is the size of one sample of every channel.
 func (w *File) FrameSize() int { return w.Channels * w.BitsPerSample / bitsPerByte }
 
+// Skip leaves out the next n samples of every channel, or all that are left.
+func (w *File) Skip(n int64) error {
+	_, err := io.CopyN(io.Discard, w, n*int64(w.FrameSize()))
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
 func (w *File) readHeader() error {
 	head := make([]byte, riffHeaderSize)
 	if _, err := io.ReadFull(w.file, head); err != nil {

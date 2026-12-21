@@ -85,11 +85,11 @@ type movieSource struct {
 	pkt []byte
 }
 
-func (s movieSource) Packets(context.Context, string, int) (media.Stream, error) {
+func (s movieSource) Packets(context.Context, string, media.Range) (media.Stream, error) {
 	return byteStream{strings.NewReader(string(s.pkt))}, nil
 }
 
-func (s movieSource) Frames(context.Context, string, int) (media.Stream, error) {
+func (s movieSource) Frames(context.Context, string, media.Range) (media.Stream, error) {
 	return byteStream{strings.NewReader(strings.Repeat("\x00\x04", testclip.Standard.Width*testclip.Standard.Height))}, nil
 }
 

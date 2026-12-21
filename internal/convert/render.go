@@ -9,6 +9,7 @@ import (
 
 	"rawconv/internal/color"
 	"rawconv/internal/dng"
+	"rawconv/internal/prr"
 )
 
 // View says how Preview.Render shows the frame.
@@ -21,6 +22,10 @@ type View struct {
 	// rest shows Restored, or the original too while that is nil.
 	Split    float64
 	Restored *dng.Restored
+	// Draft, if there is one, is shown instead of both.
+	Draft *prr.Draft
+	// Crop dims what it leaves out.
+	Crop Crop
 	// ExposureOffset is the user's, as in Options.
 	ExposureOffset float64
 }
@@ -38,6 +43,8 @@ const (
 	// pixel; more costs time and is not visible.
 	maxQuadsAveraged = 3
 	opaque           = 0xff
+	// dimming divides the brightness of what a crop leaves out.
+	dimming = 4
 	// cfaQuad is the side of one RGGB quad.
 	cfaQuad = 2
 )
@@ -117,8 +124,7 @@ type viewport struct{ x, y, scale float64 }
 
 // crop is the visible part of the sensor.
 func (p *Preview) crop() image.Rectangle {
-	h := p.first.hdr
-	return image.Rect(h.CropLeft, h.CropTop, h.Width-h.CropRight, h.Height-h.CropBottom)
+	return p.shown.hdr.Visible()
 }
 
 func (p *Preview) viewport(w, h int, v View) viewport {
@@ -183,26 +189,37 @@ func (p *Preview) Render(w, h int, v View) *image.RGBA {
 	}
 	gain := math.Exp2(p.color.BaselineExposure + v.ExposureOffset)
 	r := renderer{
-		original: p.first.buf, restored: p.first.buf, stride: p.first.hdr.Width,
-		black: float64(p.first.hdr.BlackLevel()), crop: p.crop(), view: p.viewport(w, h, v),
+		original: p.shown.buf, restored: p.shown.buf, stride: p.shown.hdr.Width,
+		black: float64(p.shown.hdr.BlackLevel()), crop: p.crop(), view: p.viewport(w, h, v),
 		split: int(v.Split * float64(w)), clip: p.clipLevels(), matrix: p.displayMatrix(gain), tone: newToneCurve(gain),
 	}
 	if v.Restored != nil {
 		r.restored = v.Restored.Data
 	}
+	r.draft, r.kept = v.Draft, r.crop
+	if kept, err := v.Crop.In(p.shown.hdr); err == nil { // else the conversion says what is wrong
+		r.kept = kept
+	}
+	if r.draft != nil {
+		r.showDraft()
+	}
+	eachRow(h, func(y int) { r.row(img, y) })
+	return img
+}
+
+// eachRow calls work for every row of a picture h rows high, on all
+// processors.
+func eachRow(h int, work func(y int)) {
 	var wg sync.WaitGroup
 	workers := runtime.NumCPU()
 	for n := range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for y := n; y < h; y += workers { // each worker owns its rows
-				r.row(img, y)
+				work(y)
 			}
-		}()
+		})
 	}
 	wg.Wait()
-	return img
 }
 
 // displayMatrix takes camera samples above black to linear sRGB, 1 being
@@ -213,7 +230,7 @@ func (p *Preview) displayMatrix(gain float64) color.Matrix {
 	if toXYZ, ok := color.Matrix(p.color.ColorMatrix1).Inverse(); ok {
 		m = color.SRGBFromXYZ.Mul(toXYZ)
 	}
-	h := p.first.hdr
+	h := p.shown.hdr
 	gain /= float64(max(h.WhiteLevel()-h.BlackLevel(), 1))
 	white := m.MulVec(neutral)
 	for row := range white {
@@ -233,7 +250,7 @@ func (p *Preview) displayMatrix(gain float64) color.Matrix {
 // missing, and the other two alone would turn blown highlights pink.
 func (p *Preview) clipLevels() [3]float64 {
 	levels := p.color.AsShotNeutral
-	h := p.first.hdr
+	h := p.shown.hdr
 	scale := float64(max(h.WhiteLevel()-h.BlackLevel(), 1)) / max(levels[0], levels[1], levels[2])
 	for c := range levels {
 		levels[c] *= scale
@@ -249,6 +266,12 @@ type renderer struct {
 	crop               image.Rectangle
 	view               viewport
 	split              int
+	// draft, if there is one, is what to draw, and draftCodes its pixels as
+	// they are shown: there are far fewer of them than on a large screen.
+	draft      *prr.Draft
+	draftCodes [][3]uint8
+	// kept is what is not dimmed.
+	kept image.Rectangle
 	// clip is the brightest value used of each channel; see clipLevels.
 	clip   [3]float64
 	matrix color.Matrix
@@ -270,21 +293,48 @@ func (r *renderer) row(img *image.RGBA, y int) {
 		if x >= r.split {
 			data = r.restored
 		}
-		var rgb [3]float64
-		if quads >= 1 {
-			rgb = r.averageQuads(data, sx, sy, quads)
-		} else {
-			rgb = r.demosaic(data, sx, sy)
+		var codes [3]uint8
+		switch {
+		case r.draft != nil:
+			codes = r.draftCodes[min(sy/r.draft.Sensels, r.draft.Height-1)*r.draft.Width+min(sx/r.draft.Sensels, r.draft.Width-1)]
+		case quads >= 1:
+			codes = r.codes(r.averageQuads(data, sx, sy, quads))
+		default:
+			codes = r.codes(r.demosaic(data, sx, sy))
 		}
-		for c := range rgb {
-			rgb[c] = min(max(rgb[c]-r.black, 0), r.clip[c])
+		if !(image.Point{X: sx, Y: sy}).In(r.kept) {
+			for c := range codes {
+				codes[c] /= dimming
+			}
 		}
 		px := img.Pix[img.PixOffset(x, y):]
-		for c, v := range r.matrix.MulVec(rgb) {
-			px[c] = r.tone.code(v)
-		}
+		copy(px, codes[:])
 		px[3] = opaque
 	}
+}
+
+// codes is how a colour of the sensor is shown.
+func (r *renderer) codes(rgb [3]float64) [3]uint8 {
+	for c := range rgb {
+		rgb[c] = min(max(rgb[c]-r.black, 0), r.clip[c])
+	}
+	var codes [3]uint8
+	for c, v := range r.matrix.MulVec(rgb) {
+		codes[c] = r.tone.code(v)
+	}
+	return codes
+}
+
+// showDraft fills draftCodes.
+func (r *renderer) showDraft() {
+	d := r.draft
+	r.draftCodes = make([][3]uint8, d.Width*d.Height)
+	eachRow(d.Height, func(y int) {
+		for i := y * d.Width; i < (y+1)*d.Width; i++ {
+			px := d.Pix[i*len(d.Pix)/len(r.draftCodes):]
+			r.draftCodes[i] = r.codes([3]float64{float64(px[0]), float64(px[1]), float64(px[2])})
+		}
+	})
 }
 
 func (r *renderer) sensel(data []byte, x, y int) float64 {

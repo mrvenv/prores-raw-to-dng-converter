@@ -67,10 +67,10 @@ type fakeSource struct {
 }
 
 func (f *fakeSource) ProbeFile(context.Context, string) (media.Probe, error) { return f.probe, nil }
-func (f *fakeSource) Packets(context.Context, string, int) (media.Stream, error) {
+func (f *fakeSource) Packets(context.Context, string, media.Range) (media.Stream, error) {
 	return f.packets, nil
 }
-func (f *fakeSource) Frames(context.Context, string, int) (media.Stream, error) {
+func (f *fakeSource) Frames(context.Context, string, media.Range) (media.Stream, error) {
 	return f.frames, nil
 }
 func (f *fakeSource) ExtractAudio(_ context.Context, req media.AudioRequest) error {

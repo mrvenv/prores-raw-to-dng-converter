@@ -29,8 +29,8 @@ const (
 	bayerFormat = "bayer_rggb16le"
 	// audioCodec stores the WAV as 24-bit PCM.
 	audioCodec = "pcm_s24le"
-	// audioDurationFormat is the -t value, in seconds, that trims audio.
-	audioDurationFormat = "%.6f"
+	// secondsFormat is a time or duration for -ss and -t.
+	secondsFormat = "%.6f"
 )
 
 // Names of the two video streams, used in their error messages.
@@ -39,33 +39,62 @@ const (
 	decodeStream  = "decode"
 )
 
-// Packets streams the raw ProRes RAW packets of input's first video track,
-// unchanged, for the per-frame metadata in their headers. maxFrames limits
-// the frames (0 = all).
-func (t Tools) Packets(ctx context.Context, input string, maxFrames int) (media.Stream, error) {
-	args := []string{"-v", logLevel, "-nostdin", "-i", input, "-map", firstVideo}
-	args = append(args, frameLimit(maxFrames)...)
+// Packets streams the raw ProRes RAW packets of the frames r of input's
+// first video track, unchanged, for the per-frame metadata in their headers.
+func (t Tools) Packets(ctx context.Context, input string, r media.Range) (media.Stream, error) {
+	seek, err := t.seek(ctx, input, r)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"-v", logLevel, "-nostdin"}, seek...)
+	args = append(args, "-i", input, "-map", firstVideo)
+	args = append(args, frameLimit(r)...)
 	args = append(args, "-c", "copy", "-f", "data", stdout)
 	return t.start(ctx, packetsStream, args)
 }
 
-// Frames streams the decoded frames of input's first video track as
-// bayer_rggb16le, full sensor area, one frame after another. maxFrames
-// limits the frames (0 = all).
-func (t Tools) Frames(ctx context.Context, input string, maxFrames int) (media.Stream, error) {
-	args := []string{"-v", logLevel, "-nostdin", "-thread_type", decodeThreadType,
-		"-apply_cropping", noCropping, "-i", input, "-map", firstVideo}
-	args = append(args, frameLimit(maxFrames)...)
+// Frames streams the decoded frames r of input's first video track as
+// bayer_rggb16le, full sensor area, one frame after another.
+func (t Tools) Frames(ctx context.Context, input string, r media.Range) (media.Stream, error) {
+	seek, err := t.seek(ctx, input, r)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"-v", logLevel, "-nostdin", "-thread_type", decodeThreadType, "-apply_cropping", noCropping}, seek...)
+	args = append(args, "-i", input, "-map", firstVideo)
+	args = append(args, frameLimit(r)...)
 	args = append(args, "-f", "rawvideo", "-pix_fmt", bayerFormat, stdout)
 	return t.start(ctx, decodeStream, args)
+}
+
+// seek are the input options that start at frame r.First. Every ProRes RAW
+// frame is a key frame, and -noaccurate_seek starts at the last one before
+// the given time, so a time in the middle of the frame is safe from rounding.
+func (t Tools) seek(ctx context.Context, input string, r media.Range) ([]string, error) {
+	if r.First == 0 {
+		return nil, nil
+	}
+	probe, err := t.ProbeFile(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	if probe.FPS() <= 0 {
+		return nil, fmt.Errorf("%s: the frame rate is not known, so frame %d cannot be found", input, r.First)
+	}
+	const middle = 0.5
+	return []string{"-noaccurate_seek", "-ss", fmt.Sprintf(secondsFormat, (float64(r.First)+middle)/probe.FPS())}, nil
 }
 
 // ExtractAudio writes the first audio track of req.Input to req.WAV as
 // 24-bit PCM.
 func (t Tools) ExtractAudio(ctx context.Context, req media.AudioRequest) error {
 	args := []string{"-v", logLevel, "-nostdin", "-y", "-i", req.Input, "-map", firstAudio, "-c:a", audioCodec}
+	if req.Start > 0 {
+		// After the input: exact to the sample, at the cost of reading what is left out.
+		args = append(args, "-ss", fmt.Sprintf(secondsFormat, req.Start.Seconds()))
+	}
 	if req.Duration > 0 {
-		args = append(args, "-t", fmt.Sprintf(audioDurationFormat, req.Duration.Seconds()))
+		args = append(args, "-t", fmt.Sprintf(secondsFormat, req.Duration.Seconds()))
 	}
 	args = append(args, req.WAV)
 	if out, err := Command(ctx, t.FFmpeg, args...).CombinedOutput(); err != nil {
@@ -74,11 +103,11 @@ func (t Tools) ExtractAudio(ctx context.Context, req media.AudioRequest) error {
 	return nil
 }
 
-func frameLimit(maxFrames int) []string {
-	if maxFrames <= 0 {
+func frameLimit(r media.Range) []string {
+	if r.Count <= 0 {
 		return nil
 	}
-	return []string{"-frames:v", fmt.Sprint(maxFrames)}
+	return []string{"-frames:v", fmt.Sprint(r.Count)}
 }
 
 // start runs ffmpeg with args and returns its standard output as a media.Stream.

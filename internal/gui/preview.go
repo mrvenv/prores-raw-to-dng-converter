@@ -18,6 +18,8 @@ import (
 
 	"rawconv/internal/convert"
 	"rawconv/internal/dng"
+	"rawconv/internal/media"
+	"rawconv/internal/prr"
 	"rawconv/internal/transrate"
 )
 
@@ -48,7 +50,7 @@ const (
 	previewErrorFormat = "cannot preview: %v"
 	previewLimited     = " (limited by noise)"
 	previewCoarsest    = " (cannot get smaller)"
-	previewNote        = "First frame. Colours are close to the result, but DaVinci Resolve may show them differently."
+	previewNote        = "Colours are close to the result, but DaVinci Resolve may show them differently."
 	bytesPerMB         = 1e6
 	centreOfFrame      = 0.5
 	zoomFitLabel       = "Fit"
@@ -69,7 +71,7 @@ type previewZoom struct {
 // previewZooms are the zooms the preview offers, in its order.
 var previewZooms = []previewZoom{{zoomFitLabel, zoomFit}, {zoomOneToOneLabel, zoomOneToOne}, {zoomTwoTimesLabel, zoomTwoTimes}}
 
-// previewPane compares the selected clip's first frame with what the chosen
+// previewPane compares a frame of the selected clip with what the chosen
 // settings leave of it.
 type previewPane struct {
 	u       *ui
@@ -78,6 +80,8 @@ type previewPane struct {
 	result  *widget.Label
 	note    *widget.Label
 	content *fyne.Container
+	// timeline picks the frame of the clip to show.
+	timeline *timeline
 
 	preview *convert.Preview // nil until loaded
 	cancel  context.CancelFunc
@@ -97,17 +101,23 @@ type previewPane struct {
 
 // previewSetting is what decides how the right side looks.
 type previewSetting struct {
-	format      convert.Format
-	compression dng.Compression  // for CinemaDNG
-	target      transrate.Target // for ProRes RAW
+	format     convert.Format
+	dngSetting                  // the tuning is for ProRes RAW too
+	target     transrate.Target // for ProRes RAW
+	// part and crop change what a target size leaves for a frame.
+	part media.Range
+	crop convert.Crop
 }
 
 // restore is what the setting leaves of the frame.
 func (s previewSetting) restore(ctx context.Context, p *convert.Preview) (convert.RestoredFrame, error) {
+	opt := s.options()
+	opt.Crop = s.crop
 	if s.format == convert.FormatProResRAW {
-		return p.RestoreProResRAW(ctx, s.target)
+		opt.Format, opt.Target, opt.Range = s.format, s.target, s.part
+		return p.RestoreProResRAW(ctx, opt)
 	}
-	return p.Restore(s.compression)
+	return p.Restore(opt)
 }
 
 func (s previewSetting) label() string {
@@ -129,7 +139,7 @@ func (s previewSetting) limitedNote() string {
 // typed for ProRes RAW.
 func (u *ui) previewSetting() (previewSetting, error) {
 	opt, err := u.options("")
-	return previewSetting{opt.Format, opt.Compression, opt.Target}, err
+	return previewSetting{opt.Format, newDNGSetting(opt), opt.Target, u.preview.timeline.chosen(), opt.Crop}, err
 }
 
 func newPreviewPane(u *ui) *previewPane {
@@ -137,6 +147,7 @@ func newPreviewPane(u *ui) *previewPane {
 		u: u, calculated: previewSetting{format: noFormat}, cancel: func() {},
 		view: newPreviewView(), name: widget.NewLabel(""), result: widget.NewLabel(""), note: widget.NewLabel(""),
 	}
+	p.timeline = newTimeline(p)
 	p.name.TextStyle.Bold = true
 	p.note.SizeName = theme.SizeNameCaptionText
 	p.result.Alignment = fyne.TextAlignTrailing
@@ -146,7 +157,7 @@ func newPreviewPane(u *ui) *previewPane {
 	captions := container.NewBorder(nil, nil, widget.NewLabel(previewOriginal), nil, p.result)
 	p.content = container.NewPadded(container.NewBorder(
 		container.NewBorder(nil, nil, nil, p.zoomButtons(), p.name),
-		container.NewVBox(captions, p.note), nil, nil, p.view))
+		container.NewVBox(captions, p.timeline.content, p.note), nil, nil, p.view))
 	p.content.Hide() // until there is a clip
 	return p
 }
@@ -198,9 +209,24 @@ func (p *previewPane) open(path string) {
 	src := p.u.source()
 	go func() {
 		preview, err := convert.LoadPreview(ctx, src, path)
+		var player *convert.Player
+		var playerErr error
+		if err == nil {
+			player, playerErr = preview.OpenPlayer()
+		}
 		fyne.Do(func() {
-			if ctx.Err() == nil { // else another clip was selected
-				p.loaded(preview, err)
+			if ctx.Err() != nil { // another clip was selected
+				if player != nil {
+					_ = player.Close() // only read, so nothing can be lost
+				}
+				return
+			}
+			if player != nil {
+				p.timeline.open(player)
+			}
+			p.loaded(preview, err)
+			if playerErr != nil {
+				p.note.SetText(fmt.Sprintf(noTimelineFormat, playerErr))
 			}
 		})
 	}()
@@ -209,6 +235,7 @@ func (p *previewPane) open(path string) {
 // clear shows no clip.
 func (p *previewPane) clear() {
 	p.cancel()
+	p.timeline.close()
 	p.stopCalculating()
 	p.preview = nil
 	p.view.setPreview(nil)
@@ -224,16 +251,50 @@ func (p *previewPane) loaded(preview *convert.Preview, err error) {
 		p.note.SetText(fmt.Sprintf(previewErrorFormat, err))
 		return
 	}
-	p.preview = preview
 	p.note.SetText(previewNote)
+	p.showFrame(preview)
+}
+
+// showFrame shows preview, another frame of the clip, next to what the
+// settings leave of it.
+func (p *previewPane) showFrame(preview *convert.Preview) {
+	p.stopCalculating()
+	p.preview = preview
 	p.view.setPreview(preview)
 	p.follow()
 }
+
+// isShowing reports whether all of the frame is shown, not a draft.
+func (p *previewPane) isShowing(frame int) bool {
+	return p.view.view.Draft == nil && p.preview != nil && p.preview.Frame() == frame
+}
+
+// showDraft shows d until the next showFrame.
+func (p *previewPane) showDraft(d *prr.Draft) {
+	if p.preview == nil {
+		return
+	}
+	p.stopCalculating()
+	p.result.SetText("")
+	p.view.setDraft(d)
+}
+
+// fail says why a frame cannot be shown.
+func (p *previewPane) fail(err error) { p.note.SetText(fmt.Sprintf(previewErrorFormat, err)) }
 
 // follow takes over the settings' choices.
 func (p *previewPane) follow() {
 	if p.preview == nil {
 		return // loaded calls it again
+	}
+	p.view.setCrop(p.u.selectedCrop())
+	exposure := 0.0 // ProRes RAW keeps the clip's own
+	if p.u.selectedFormat() == convert.FormatCinemaDNG {
+		exposure = exposureByLabel(p.u.exposure.Selected)
+	}
+	p.view.setExposure(exposure)
+	if p.view.view.Draft != nil {
+		return // showFrame calls it again
 	}
 	setting, err := p.u.previewSetting()
 	if err != nil {
@@ -243,11 +304,6 @@ func (p *previewPane) follow() {
 	if p.calculated != setting {
 		p.calculate(setting)
 	}
-	exposure := 0.0 // ProRes RAW keeps the clip's own
-	if setting.format == convert.FormatCinemaDNG {
-		exposure = exposureByLabel(p.u.exposure.Selected)
-	}
-	p.view.setExposure(exposure)
 }
 
 // calculate compresses the loaded frame in the background and shows the
@@ -355,6 +411,9 @@ func (v *previewView) draw(w, h int) image.Image {
 		return image.NewRGBA(image.Rect(0, 0, w, h))
 	}
 	img := v.preview.Render(w, h, v.view)
+	if v.view.Draft != nil {
+		return img // the same on both sides
+	}
 	split := int(v.view.Split * float64(w))
 	line := image.Rect(split-splitLine/2, 0, split+splitLine/2, h).Intersect(img.Rect)
 	for y := line.Min.Y; y < line.Max.Y; y++ {
@@ -466,7 +525,17 @@ func (v *previewView) pan(by fyne.Delta) {
 func (v *previewView) pixelScale() float64 { return float64(v.pixelWidth) / float64(v.Size().Width) }
 
 func (v *previewView) setPreview(p *convert.Preview) {
-	v.preview = p
+	v.preview, v.view.Draft = p, nil
+	v.raster.Refresh()
+}
+
+func (v *previewView) setDraft(d *prr.Draft) {
+	v.view.Draft, v.view.Restored = d, nil
+	v.raster.Refresh()
+}
+
+func (v *previewView) setCrop(c convert.Crop) {
+	v.view.Crop = c
 	v.raster.Refresh()
 }
 

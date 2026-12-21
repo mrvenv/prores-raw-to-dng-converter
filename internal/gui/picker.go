@@ -53,9 +53,20 @@ func (u *ui) chooseOutDir() {
 // the window's size instead (fitPicker).
 func (u *ui) showPicker(d *dialog.FileDialog) {
 	u.picker = d
-	d.SetOnClosed(func() { u.picker = nil })
+	d.SetOnClosed(func() { u.picker, u.pickerOverlay = nil, nil })
 	d.Show()
+	u.pickerOverlay = u.win.Canvas().Overlays().Top()
 	u.fitPicker()
+}
+
+// escapePicker cancels the open file dialog and reports whether it did. What
+// lies on top of the dialog, such as its menu, is left to close first.
+func (u *ui) escapePicker() bool {
+	if u.picker == nil || u.win.Canvas().Overlays().Top() != u.pickerOverlay {
+		return false
+	}
+	u.picker.Dismiss()
+	return true
 }
 
 // fitPicker sizes the open file dialog, if any, for the window.

@@ -26,8 +26,14 @@ type conversion struct {
 	Compression    string  `json:"compression"`
 	ExposureOffset float64 `json:"exposure_offset"`
 	Audio          bool    `json:"audio"`
-	MaxFrames      int     `json:"max_frames"`
-	Frames         int     `json:"frames"`
+	// FirstFrame and MaxFrames are the part converted; 0 is all of it.
+	FirstFrame int    `json:"first_frame,omitempty"`
+	MaxFrames  int    `json:"max_frames"`
+	Crop       string `json:"crop,omitempty"`
+	// Texture and Noise are strengths in percent.
+	Texture int `json:"texture,omitempty"`
+	Noise   int `json:"noise,omitempty"`
+	Frames  int `json:"frames"`
 	// OutputSize is the size of the ProRes RAW file, 0 for CinemaDNG.
 	OutputSize int64 `json:"output_size,omitempty"`
 }
@@ -39,14 +45,16 @@ func newConversion(input string, p media.Probe, opt Options) (conversion, error)
 	if err != nil {
 		return conversion{}, err
 	}
-	c := conversion{Version: version.Version, SourceSize: size, SourceModified: modified.UTC()}
+	c := conversion{Version: version.Version, SourceSize: size, SourceModified: modified.UTC(),
+		FirstFrame: opt.Range.First, MaxFrames: opt.Range.Count, Crop: opt.Crop.String(),
+		Texture: opt.Texture, Noise: opt.noiseFor(input)}
 	if opt.Format == FormatProResRAW {
 		c.Format, c.Target = opt.Format.String(), opt.Target.String()
 		return c, nil
 	}
 	c.Compression = opt.Compression.String()
 	c.ExposureOffset = exposureOffset(cameraInfoFromProbe(p), opt.ExposureOffset)
-	c.Audio, c.MaxFrames = opt.Audio && p.HasAudio, opt.MaxFrames
+	c.Audio = opt.Audio && p.HasAudio
 	return c, nil
 }
 
@@ -61,6 +69,11 @@ func (c conversion) sameAs(other conversion) bool {
 // as p, has left in opt.OutDir, if it used the same source, settings and
 // rawconv version and all its files are still there; otherwise 0.
 func FinishedFrames(input string, p media.Probe, opt Options) int {
+	r, ok := opt.Range.Of(p.Frames)
+	if !ok {
+		return 0
+	}
+	opt.Range = r
 	base := opt.outputName(input)
 	dir := filepath.Join(opt.OutDir, base)
 	b, err := os.ReadFile(filepath.Join(dir, metadataFileName))

@@ -36,6 +36,8 @@ const (
 type clipList struct {
 	widget.List
 	onDelete func()
+	// onKey gets every other key first and reports whether it used it.
+	onKey func(*fyne.KeyEvent) bool
 }
 
 // TypedKey implements fyne.Focusable.
@@ -44,13 +46,16 @@ func (l *clipList) TypedKey(e *fyne.KeyEvent) {
 		l.onDelete()
 		return
 	}
+	if l.onKey(e) {
+		return
+	}
 	l.List.TypedKey(e)
 }
 
 // newClipList is the list of u.clips. Selecting a clip previews it, by
 // mouse or with the arrow keys.
 func (u *ui) newClipList() *clipList {
-	l := &clipList{onDelete: u.removeSelected}
+	l := &clipList{onDelete: u.removeSelected, onKey: u.preview.timeline.typed}
 	l.Length = func() int { u.mu.Lock(); defer u.mu.Unlock(); return len(u.clips) }
 	l.CreateItem = func() fyne.CanvasObject { return newClipRow() }
 	l.UpdateItem = func(id widget.ListItemID, o fyne.CanvasObject) {
@@ -96,7 +101,7 @@ func (r *clipRow) CreateRenderer() fyne.WidgetRenderer {
 // be made from it.
 func (r *clipRow) show(c *clip, size int64, convertible bool) {
 	r.name.SetText(filepath.Base(c.path))
-	r.info.SetText(clipInfo(c.probe))
+	r.info.SetText(clipInfo(c.probe, c.part))
 	r.status.Importance = widget.MediumImportance
 	status := c.status
 	switch {
@@ -125,9 +130,9 @@ func (c *clip) convertible(f convert.Format) bool {
 	return c.probe != nil && f.Accepts(*c.probe) == nil
 }
 
-// clipInfo is the resolution, frame rate and length of a clip, or nothing
-// before it was read.
-func clipInfo(p *media.Probe) string {
+// clipInfo is the resolution, frame rate and length of a clip and the part to
+// convert, or nothing before it was read.
+func clipInfo(p *media.Probe, part media.Range) string {
 	if p == nil {
 		return ""
 	}
@@ -138,6 +143,9 @@ func clipInfo(p *media.Probe) string {
 	}
 	if p.Duration > 0 {
 		info += rowSeparator + convert.FormatDuration(time.Duration(p.Duration*float64(time.Second)))
+	}
+	if !part.IsWhole() {
+		info += fmt.Sprintf(rowPartFormat, part.Frames(p.Frames), p.Frames)
 	}
 	return info
 }
@@ -152,6 +160,32 @@ func (u *ui) selectClip(id widget.ListItemID) {
 	u.selected = u.clips[id]
 	u.mu.Unlock()
 	u.preview.open(u.selected.path)
+}
+
+// selectedPart is what to convert of the clip in the preview.
+func (u *ui) selectedPart() media.Range {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.selected == nil {
+		return media.Range{}
+	}
+	return u.selected.part
+}
+
+// setSelectedPart changes selectedPart, but not while converting: the clip
+// may be the one being read.
+func (u *ui) setSelectedPart(r media.Range) {
+	if u.busy || u.selected == nil {
+		return
+	}
+	u.mu.Lock()
+	if u.selected.part != r {
+		u.selected.part = r
+		u.selected.status, u.selected.progress = statusQueued, 0 // another result than the last one
+	}
+	u.mu.Unlock()
+	u.updateEstimate()
+	u.syncPreview()
 }
 
 // clipsAdded shows clips that addPath queued. Call it on the UI thread.
@@ -214,11 +248,13 @@ func (u *ui) clearClips() {
 }
 
 // refreshList redraws the clip list after clips were added or removed,
-// showing the drop hint only while it is empty. Call it on the UI thread.
+// showing the drop hint only while it is empty, and offers the tuning that
+// works on them. Call it on the UI thread.
 func (u *ui) refreshList() {
 	u.mu.Lock()
 	empty := len(u.clips) == 0
 	u.mu.Unlock()
+	u.syncTuning()
 	if empty {
 		u.hint.Show()
 	} else {

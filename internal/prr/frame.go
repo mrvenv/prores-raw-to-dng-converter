@@ -103,7 +103,7 @@ func ParseFrame(pkt []byte) (*Frame, error) {
 	if err := f.parseOptional(pkt[minHeaderBytes:max(tablePos, minHeaderBytes)]); err != nil {
 		return nil, err
 	}
-	align := h.Flags >> tileAlignShift & tileAlignMask
+	align := h.tileAlign()
 	if align > maxTileAlign {
 		return nil, fmt.Errorf("prr: unknown tile alignment %d", align)
 	}
@@ -234,7 +234,7 @@ func (t Tile) Decode(c *Coefficients) error {
 	c.Scale = int(header[tileScaleOffset])
 	c.Resize(t.Blocks)
 	for i, part := range parts {
-		decodeComponent(part, c.Components[i])
+		decodeComponent(part, c.Components[i], t.Blocks)
 	}
 	return nil
 }

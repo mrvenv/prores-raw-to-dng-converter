@@ -91,6 +91,21 @@ func TestConvertDNGClip(t *testing.T) {
 		t.Errorf("converted again: %+v, %v", again, err)
 	}
 
+	// Other tuning makes another version of the same size.
+	opt.Texture, opt.Noise = 100, 100
+	tuned, err := Convert(context.Background(), src, input, opt)
+	if err != nil || tuned.Skipped {
+		t.Fatalf("tuned: %+v, %v", tuned, err)
+	}
+	tunedPath := filepath.Join(opt.OutDir, name+"-psy-noise", name+"-psy-noise.mov")
+	if got := fileSize(t, tunedPath) / float64(size); got > ratio+tolerance || got < ratio-tolerance {
+		t.Errorf("tuned: %.3f of the source, want %v", got, ratio)
+	}
+	if again, err := Convert(context.Background(), src, input, opt); err != nil || !again.Skipped {
+		t.Errorf("tuned again: %+v, %v", again, err)
+	}
+	opt.Texture, opt.Noise = 0, 0
+
 	opt.Format = FormatCinemaDNG
 	if _, err := Convert(context.Background(), src, input, opt); !errors.Is(err, errOnlyProResRAW) {
 		t.Errorf("CinemaDNG to CinemaDNG: %v", err)

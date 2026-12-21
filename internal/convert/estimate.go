@@ -8,16 +8,16 @@ import (
 
 // EstimateSize is about how many bytes of DNG frames converting a clip
 // probed as p writes at frameBytes a frame, which Preview.FrameBytes measures
-// and dng.Compression.EstimatedFrameBytes guesses; maxFrames limits the
-// frames (0 = all). The
+// and dng.Compression.EstimatedFrameBytes guesses, for the whole picture; o says
+// which part of the clip is converted. The
 // WAV and metadata.json are small next to them and left out. A clip whose
 // frame count is unknown estimates to 0.
-func EstimateSize(p media.Probe, frameBytes int64, maxFrames int) int64 {
-	frames := p.Frames
-	if maxFrames > 0 && maxFrames < frames {
-		frames = maxFrames
+func EstimateSize(p media.Probe, frameBytes int64, o Options) int64 {
+	r, ok := o.Range.Of(p.Frames)
+	if !ok {
+		return 0
 	}
-	return int64(frames) * frameBytes
+	return int64(float64(r.Frames(p.Frames)) * float64(frameBytes) * o.Crop.part(p.Width, p.Height))
 }
 
 // Decimal size units, as Finder and Explorer's drive sizes count them.

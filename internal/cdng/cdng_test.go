@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"rawconv/internal/dng"
+	"rawconv/internal/media"
 	"rawconv/internal/mov"
 	"rawconv/internal/prr"
 )
@@ -99,7 +100,7 @@ func TestProbe(t *testing.T) {
 func TestPackets(t *testing.T) {
 	// The coarsest step at the quantiser's scale moves flat areas by less.
 	const tolerance = 64
-	s, err := Source{}.Packets(context.Background(), writeTestClip(t), 0)
+	s, err := Source{}.Packets(context.Background(), writeTestClip(t), media.Range{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestMovie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := c.NewMovie(out, mov.TagProResRAWHQ)
+	m, err := c.NewMovie(out, Picture{Width: testWidth, Height: testHeight, Tag: mov.TagProResRAWHQ})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,10 +179,89 @@ func TestMovie(t *testing.T) {
 	}
 }
 
+// A movie says about the shot what the clip the frames were made from said.
+func TestMovieMetadata(t *testing.T) {
+	dir := writeTestClip(t)
+	metadata := func() string {
+		c, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(movieMetadata(c.tags()))
+	}
+	fromFrames := fmt.Sprint([]mov.Metadata{mov.TextMetadata(tagMake, "Maker"), mov.TextMetadata(tagModel, "M1")})
+	if got := metadata(); got != fromFrames {
+		t.Errorf("without the file: %s", got)
+	}
+	write(t, filepath.Join(dir, MetadataFile), []byte("not JSON"))
+	if got := metadata(); got != fromFrames {
+		t.Errorf("with a damaged file: %s", got)
+	}
+	const fNumber, gamma = numberTagPrefix + "FNumber", "com.panasonic.Semi-Pro.metadata.xml"
+	write(t, filepath.Join(dir, MetadataFile), []byte(`{"format_tags": {"major_brand": "qt", "com.apple.binary": "",
+		"`+gamma+`": "<CaptureGamma>V-Log</CaptureGamma>", "`+tagModel+`": "GH7", "`+fNumber+`": "1.700000"}}`))
+	want := fmt.Sprint([]mov.Metadata{
+		mov.NumberMetadata(fNumber, 1.7), mov.TextMetadata(tagModel, "GH7"),
+		mov.TextMetadata(gamma, "<CaptureGamma>V-Log</CaptureGamma>"),
+	})
+	if got := metadata(); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
 func TestFrameNumber(t *testing.T) {
 	for name, want := range map[string]int{"a_000012.dng": 12, "7.dng": 7, "clip2_9_raw.dng": 9, "still.dng": 0} {
 		if got := frameNumber(name); got != want {
 			t.Errorf("%s: %d, want %d", name, got, want)
 		}
+	}
+}
+
+func TestPartHasItsSoundAndTimecode(t *testing.T) {
+	c, err := Open(writeTestClip(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = c.Part(media.Range{First: 1, Count: 1})
+	if f, err := c.Frame(0); err != nil || binary.LittleEndian.Uint16(f.Data) != level(1) || len(c.Sizes()) != 1 {
+		t.Fatalf("%d frames, or the wrong one (%v)", len(c.Sizes()), err)
+	}
+	path := filepath.Join(t.TempDir(), "part.mov")
+	out, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := c.NewMovie(out, Picture{Width: testWidth, Height: testHeight, Tag: mov.TagProResRAWHQ})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.WriteSample([]byte("frame")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A frame lasts 1601.6 samples: the second one has samples 1602 to 3202.
+	var want []byte
+	for s := 1602 * testChannels; s < 3203*testChannels; s++ {
+		want = binary.BigEndian.AppendUint16(want, uint16(s))
+	}
+	at := bytes.Index(file, want)
+	if at < 0 {
+		t.Fatal("the sound of the frame is missing")
+	}
+	next := binary.BigEndian.AppendUint16(nil, 3203*testChannels)
+	if bytes.HasPrefix(file[at+len(want):], next) {
+		t.Error("the sound goes on after the frame")
+	}
+	if number := binary.BigEndian.AppendUint32(nil, 111582+1); !bytes.Contains(file, number) {
+		t.Errorf("the timecode is not that of the second frame")
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"rawconv/internal/ljpeg"
+	"rawconv/internal/noise"
 )
 
 const (
@@ -58,7 +59,7 @@ func encodeTiled(f *Frame) (encodedImage, error) {
 	var c *curve
 	precision := precision16
 	if levels > 0 {
-		c = curveFor(levels, f.BlackLevel)
+		c = f.curve(levels)
 		precision = curvePrecision
 	}
 	return losslessTiling.encode(f, c, precision, losslessTileEncoder(precision))
@@ -261,7 +262,7 @@ func CalibrateLevels(f *Frame) (int, float64, error) {
 
 // estimateRatio is the lossless-JPEG ratio of f with a curve of levels.
 func estimateRatio(f *Frame, levels int) (float64, error) {
-	return losslessTiling.estimateRatio(f, curveFor(levels, f.BlackLevel), losslessTileEncoder(curvePrecision))
+	return losslessTiling.estimateRatio(f, f.curve(levels), losslessTileEncoder(curvePrecision))
 }
 
 // noiseFloorLevels is the fewest curve levels whose step stays within
@@ -271,7 +272,7 @@ func estimateRatio(f *Frame, levels int) (float64, error) {
 // edges only raise that median, i.e. err towards a coarser floor where
 // detail masks the steps; clipped areas lower it, towards more levels.
 func noiseFloorLevels(f *Frame) int {
-	c := curveFor(levels12, f.BlackLevel)
+	c := f.curve(levels12)
 	hist := make([]int, levels12)
 	buf := make([]uint16, tileSize*tileSize)
 	total := 0
@@ -311,22 +312,33 @@ func gcd(a, b int) int {
 // sensor never produces: table[i] = base + (65535-base) * (i/(levels-1))^2.
 // Its step grows with the square root of the signal, as photon shot noise
 // does, so the error stays a constant fraction of the noise.
+//
+// With a noise model the curve is the generalised Anscombe transform: read
+// noise lifts the signal under the root by Floor/Gain, so shadows, where it
+// is larger than photon noise, take fewer codes and the rest gets more.
 type curve struct {
 	// table maps code -> linear 16-bit value (LinearizationTable). It always
 	// has 2^curvePrecision entries, the unused tail repeating the top value,
 	// because readers index it by the declared bit depth.
 	table  []int
 	encode [maxSample16 + 1]uint16 // linear 16-bit value -> nearest code
+	// rootStep is how much the root grows per code.
+	rootStep float64
 }
 
-type curveKey struct{ levels, base int }
+type curveKey struct{ levels, base, lift int }
 
 var curves sync.Map // curveKey -> *curve
 
-// curveFor returns the shared curve with the given number of levels for a
-// sensor with the given black level.
-func curveFor(levels, blackLevel int) *curve {
-	key := curveKey{levels, max(blackLevel-curveFootroom, 0)}
+// curve returns the shared curve with the given number of levels for the
+// sensor of f.
+func (f *Frame) curve(levels int) *curve {
+	key := curveKey{levels: levels, base: max(f.BlackLevel-curveFootroom, 0)}
+	if f.Noise.IsKnown() && f.NoiseStrength > 0 {
+		// The curve starts below black, which lifts the signal already.
+		lift := f.Noise.Floor/max(f.Noise.Gain, f.Noise.Floor/maxSample16) - float64(f.BlackLevel-key.base)
+		key.lift = int(math.Round(f.NoiseStrength * max(lift, 0)))
+	}
 	if c, ok := curves.Load(key); ok {
 		return c.(*curve)
 	}
@@ -335,15 +347,15 @@ func curveFor(levels, blackLevel int) *curve {
 }
 
 func buildCurve(key curveKey) *curve {
-	levels, base := key.levels, float64(key.base)
-	span := maxSample16 - base
+	levels, base, lift := key.levels, float64(key.base), float64(key.lift)
+	first, last := math.Sqrt(lift), math.Sqrt(maxSample16-base+lift)
 	top := levels - 1
-	c := &curve{table: make([]int, 1<<curvePrecision)}
+	c := &curve{table: make([]int, 1<<curvePrecision), rootStep: (last - first) / float64(top)}
 	for i := range c.table {
-		c.table[i] = int(math.Round(base + span*math.Pow(float64(min(i, top))/float64(top), 2)))
+		c.table[i] = int(math.Round(base + math.Pow(first+c.rootStep*float64(min(i, top)), 2) - lift))
 	}
 	for v := 0; v <= maxSample16; v++ {
-		i := int(math.Round(float64(top) * math.Sqrt(max(float64(v)-base, 0)/span)))
+		i := int(math.Round((math.Sqrt(max(float64(v)-base, 0)+lift) - first) / c.rootStep))
 		best := i
 		for _, j := range []int{i - 1, i + 1} {
 			if j >= 0 && j <= top && abs(c.table[j]-v) < abs(c.table[best]-v) {
@@ -354,6 +366,11 @@ func buildCurve(key curveKey) *curve {
 	}
 	return c
 }
+
+// sigma is the noise n in codes, which is the same at every brightness, or 0
+// if n is not known: a root's slope is 1/(2*root), and the noise is
+// sqrt(Gain)*root.
+func (c *curve) sigma(n noise.Model) float64 { return math.Sqrt(n.Gain) / 2 / c.rootStep }
 
 func abs(x int) int {
 	if x < 0 {

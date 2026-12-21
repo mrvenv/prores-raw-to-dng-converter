@@ -42,9 +42,13 @@ const (
 	ratioFlag       = "target-ratio"
 	sizeFlag        = "target-size"
 	profileFlag     = "profile"
+	psyFlag         = "psy-rd"
+	noiseFlag       = "noise-aware"
 	compressionFlag = "compression"
 	exposureFlag    = "exposure"
+	firstFlag       = "first"
 	framesFlag      = "frames"
+	cropFlag        = "crop"
 	audioFlag       = "audio"
 )
 
@@ -89,14 +93,18 @@ func parseFlags(fs *flag.FlagSet, args []string) (settings, error) {
 	format := fs.String(formatFlag, convert.FormatCinemaDNG.String(), "output format: dng (CinemaDNG) or prores-raw (the same clip, smaller)")
 
 	fs.BoolVar(&o.Audio, audioFlag, true, "extract audio to WAV (dng only; prores-raw always keeps the audio)")
-	fs.IntVar(&o.MaxFrames, framesFlag, 0, "convert only the first N frames, 0 = all (dng only)")
+	fs.IntVar(&o.Range.First, firstFlag, 0, "leave out the first N frames")
+	fs.IntVar(&o.Range.Count, framesFlag, 0, "convert only N frames, 0 = all that are left")
+	crop := fs.String(cropFlag, "", "keep a part of the picture: an aspect ratio such as 16:9, or WxH+X+Y in sensels; cut along the tiles of the clip")
 	compression := fs.String(compressionFlag, dng.LosslessJPEG12.String(),
 		"DNG compression: none, lossless (16-bit lossless JPEG), 12bit (visually lossless), 3:1, 5:1, 8:1, or resolve-3:1 ... resolve-16:1 (lossy DCT, DaVinci Resolve only)")
 	fs.Float64Var(&o.ExposureOffset, exposureFlag, 0, fmt.Sprintf("make clips brighter (+) or darker (-) than the automatic exposure, in stops, -%d to %d (dng only)", convert.MaxExposureOffset, convert.MaxExposureOffset))
 
 	ratio := fs.Float64(ratioFlag, defaultRatio, "size of each clip as a part of the source, over 0 and up to 1 (prores-raw only)")
 	size := fs.String(sizeFlag, "", "size of each clip, such as 30G or 800M (prores-raw only)")
-	profile := fs.String(profileFlag, "", "standard: the usual bitrate of ProRes RAW that is not HQ (prores-raw only)")
+	profile := fs.String(profileFlag, "", "standard: the usual bitrate of ProRes RAW that is not HQ; lossless: copy the frames, for -first, -frames and -crop (prores-raw only)")
+	fs.IntVar(&o.Texture, psyFlag, 0, "strength in percent, 0 to 200, 100 being the usual: spend more of the size on texture and grain that would vanish (prores-raw, or a resolve-* compression)")
+	fs.IntVar(&o.Noise, noiseFlag, 0, "strength in percent, 0 to 100, 100 being the usual: spend less of the size on what the sensor's noise hides (dng with 12bit or a ratio, or CinemaDNG clips to prores-raw)")
 	fs.BoolVar(&s.passthrough, "passthrough-test", false, "write nothing; check that the ProRes RAW transcoder reproduces every coefficient of the clips")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), usageLine)
@@ -113,6 +121,11 @@ func parseFlags(fs *flag.FlagSet, args []string) (settings, error) {
 	}
 	if o.Format, err = convert.ParseFormat(*format); err != nil {
 		return s, err
+	}
+	if *crop != "" {
+		if o.Crop, err = convert.ParseCrop(*crop); err != nil {
+			return s, err
+		}
 	}
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
@@ -132,7 +145,7 @@ func checkFormatFlags(f convert.Format, given map[string]bool) error {
 	wrong := []string{ratioFlag, sizeFlag, profileFlag}
 	other := convert.FormatProResRAW
 	if f == convert.FormatProResRAW {
-		wrong = []string{compressionFlag, exposureFlag, framesFlag, audioFlag}
+		wrong = []string{compressionFlag, exposureFlag, audioFlag}
 		other = convert.FormatCinemaDNG
 	}
 	for _, name := range wrong {
@@ -157,10 +170,13 @@ func target(given map[string]bool, ratio float64, size, profile string) (transra
 	case given[sizeFlag]:
 		return transrate.ParseSize(size)
 	case given[profileFlag]:
-		if profile != transrate.StandardName {
-			return transrate.Target{}, fmt.Errorf("unknown profile %q; the only one is %s", profile, transrate.StandardName)
+		switch profile {
+		case transrate.StandardName:
+			return transrate.Standard(), nil
+		case transrate.LosslessName:
+			return transrate.Lossless(), nil
 		}
-		return transrate.Standard(), nil
+		return transrate.Target{}, fmt.Errorf("unknown profile %q; there are %s and %s", profile, transrate.StandardName, transrate.LosslessName)
 	default:
 		return transrate.Ratio(ratio)
 	}

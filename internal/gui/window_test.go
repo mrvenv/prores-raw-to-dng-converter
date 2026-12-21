@@ -9,8 +9,10 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"rawconv/internal/convert"
+	"rawconv/internal/dng"
 )
 
 // addTestClips queues empty files with the given names.
@@ -123,6 +125,25 @@ func TestPickerFollowsWindow(t *testing.T) {
 	}
 }
 
+func TestEscapeClosesPicker(t *testing.T) {
+	u := newTestUI(t)
+	if u.escapePicker() {
+		t.Error("Escape was used without a dialog")
+	}
+	cancelled := false
+	u.showPicker(dialog.NewFolderOpen(func(l fyne.ListableURI, err error) { cancelled = l == nil && err == nil }, u.win))
+	overlays := u.win.Canvas().Overlays()
+	menu := widget.NewLabel("on top")
+	overlays.Add(menu)
+	if u.escapePicker() || u.picker == nil {
+		t.Error("the dialog closed under what is on top of it")
+	}
+	overlays.Remove(menu)
+	if !u.escapePicker() || !cancelled || u.picker != nil || overlays.Top() != nil {
+		t.Errorf("the dialog is still open (cancelled %v)", cancelled)
+	}
+}
+
 func TestSettingsStayInPlace(t *testing.T) {
 	u := newTestUI(t)
 	u.win.Resize(fyne.NewSize(windowWidth, windowHeight))
@@ -135,5 +156,38 @@ func TestSettingsStayInPlace(t *testing.T) {
 	u.showEstimate("60.0 GB → ≈ 30.0 GB\n1 clip (+1 not measured yet)")
 	if after := place(); after != before || u.settings.Size().Width != width || width != settingsWidth {
 		t.Errorf("the settings moved from %v to %v, width %v to %v", before, after, width, u.settings.Size().Width)
+	}
+}
+
+func TestTuningChecks(t *testing.T) {
+	u := newTestUI(t)
+	u.format.SetSelected(convert.FormatProResRAW.Label())
+	u.clips = []*clip{{path: "a.mov"}}
+	u.refreshList()
+	if !u.noiseAware.check.Disabled() || u.keepTexture.check.Disabled() {
+		t.Error("a movie: want only the texture option")
+	}
+	u.clips = append(u.clips, &clip{path: "frames"})
+	u.refreshList()
+	if u.noiseAware.check.Disabled() {
+		t.Error("the noise option is off for a CinemaDNG clip")
+	}
+	u.keepTexture.check.SetChecked(true)
+	u.noiseAware.check.SetChecked(true)
+	if opt, err := u.options(""); err != nil || opt.Texture == 0 || opt.Noise == 0 {
+		t.Errorf("%+v, %v", opt, err)
+	}
+	if !u.app.Preferences().Bool(prefKeepTexture) || !u.app.Preferences().Bool(prefNoiseAware) {
+		t.Error("the choice is not remembered")
+	}
+	u.format.SetSelected(convert.FormatCinemaDNG.Label())
+	for c, want := range map[dng.Compression][2]bool{
+		dng.LosslessJPEG: {false, false}, dng.LosslessJPEG12: {false, true}, dng.Ratio5: {false, true}, dng.ResolveRatio8: {true, true},
+	} {
+		u.compression.SetSelected(c.Label())
+		opt, err := u.options("")
+		if err != nil || opt.Validate() != nil || (opt.Texture > 0) != want[0] || (opt.Noise > 0) != want[1] {
+			t.Errorf("CinemaDNG %v: texture %v, noise %v, want %v (%v)", c, opt.Texture, opt.Noise, want, err)
+		}
 	}
 }

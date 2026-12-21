@@ -33,6 +33,8 @@ Resolve's Camera Raw panel.
   opens in any software that reads CinemaDNG.
 - **Or stay in ProRes RAW.** [Make a clip smaller](docs/USAGE.md#smaller-prores-raw),
   for example half its size, and keep its audio, timecode and metadata.
+- **Trim and crop without loss.** [Cut a ProRes RAW clip](docs/USAGE.md#trim-or-crop-without-loss)
+  to the part you need, or open gate to 16:9, without compressing it again.
 - **And back again.** Turn CinemaDNG folders
   [into ProRes RAW](docs/USAGE.md#cinemadng-to-prores-raw) (experimental).
 - **Colour from the clip.** No camera profiles to find or install.

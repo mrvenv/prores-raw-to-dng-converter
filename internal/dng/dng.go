@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"rawconv/internal/noise"
 )
 
 // Compression selects how the CFA image is stored.
@@ -90,6 +92,9 @@ func (c Compression) TargetRatio() float64 { return targetRatios[c] }
 // IsDCT reports whether the mode stores lossy DCT tiles (Resolve only).
 func (c Compression) IsDCT() bool { return c >= ResolveRatio3 && c <= ResolveRatio16 }
 
+// HasCurve reports whether the mode stores samples through a curve.
+func (c Compression) HasCurve() bool { return c != Uncompressed && c != LosslessJPEG }
+
 // String returns the short name used on the command line.
 func (c Compression) String() string { return compressionNames[c] }
 
@@ -122,6 +127,14 @@ type Frame struct {
 	// QuantScale scales the DCT quantisation table of the Resolve modes,
 	// normally from CalibrateQuant on the clip's first frame.
 	QuantScale float64
+	// Noise, if known, shapes the curve of the modes that have one
+	// (Compression.HasCurve): its step follows the noise. NoiseStrength, 0
+	// to 1, is how far.
+	Noise         noise.Model
+	NoiseStrength float64
+	// Texture makes the Resolve modes keep more texture, at a coarser
+	// QuantScale (dctjpeg.Settings); 1 is the usual strength.
+	Texture float64
 
 	Make, Model, UniqueCameraModel, Software string
 

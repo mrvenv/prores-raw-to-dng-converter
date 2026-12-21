@@ -25,14 +25,13 @@ const (
 // transcoder only makes coefficients smaller, so it never hits this.
 var errUnencodable = errors.New("prr: coefficient out of range")
 
-// decodeComponent reads the quantised coefficients of one component into
-// coeffs, whose length is 64 per block (decode_comp). They stay in the order
-// of the stream: the DC of every block, then the next scan position of every
-// block, and so on.
-func decodeComponent(data []byte, coeffs []int32) {
+// decodeComponent reads the quantised coefficients of one component of
+// blocks blocks into coeffs (decode_comp). They stay in the order of the
+// stream: the DC of every block, then the next scan position of every block,
+// and so on, so that a shorter coeffs takes the lowest frequencies.
+func decodeComponent(data []byte, coeffs []int32, blocks int) {
 	clear(coeffs)
 	r := bitReader{data: data}
-	blocks := len(coeffs) / blockCoeffs
 	decodeDC(&r, coeffs[:blocks])
 	decodeAC(&r, coeffs, blocks)
 }

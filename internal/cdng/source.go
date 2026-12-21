@@ -11,13 +11,6 @@ import (
 	"rawconv/internal/media"
 )
 
-// Tags the probe names the camera and program with, as a QuickTime clip does.
-const (
-	tagMake    = "com.apple.quicktime.make"
-	tagModel   = "com.apple.quicktime.model"
-	tagEncoder = "encoder"
-)
-
 // Source is a media.Source that reads CinemaDNG folders itself and leaves
 // every other clip to Movies.
 type Source struct{ Movies media.Source }
@@ -41,12 +34,7 @@ func (c *Clip) probe() media.Probe {
 	p := media.Probe{
 		Codec: media.CinemaDNGCodec, Width: f.Width, Height: f.Height, Frames: len(c.frames),
 		FrameRateN: f.FrameRateN, FrameRateD: f.FrameRateD, HasAudio: c.audio != "",
-		FormatTags: map[string]string{},
-	}
-	for tag, value := range map[string]string{tagMake: f.Make, tagModel: f.Model, tagEncoder: f.Software} {
-		if value != "" {
-			p.FormatTags[tag] = value
-		}
+		FormatTags: c.tags(),
 	}
 	if fps := p.FPS(); fps > 0 {
 		p.Duration = float64(p.Frames) / fps
@@ -86,19 +74,19 @@ func timecodeText(f *dng.Frame, fps float64) string {
 }
 
 // Packets implements media.Source. The packets are made from the frames.
-func (s Source) Packets(ctx context.Context, path string, maxFrames int) (media.Stream, error) {
+func (s Source) Packets(ctx context.Context, path string, r media.Range) (media.Stream, error) {
 	if !IsClip(path) {
-		return s.Movies.Packets(ctx, path, maxFrames)
+		return s.Movies.Packets(ctx, path, r)
 	}
-	return newStream(path, maxFrames, func(c *Clip, i int) ([]byte, error) { return c.Packet(ctx, i) })
+	return newStream(path, r, func(c *Clip, i int) ([]byte, error) { return c.Packet(ctx, i) })
 }
 
 // Frames implements media.Source.
-func (s Source) Frames(ctx context.Context, path string, maxFrames int) (media.Stream, error) {
+func (s Source) Frames(ctx context.Context, path string, r media.Range) (media.Stream, error) {
 	if !IsClip(path) {
-		return s.Movies.Frames(ctx, path, maxFrames)
+		return s.Movies.Frames(ctx, path, r)
 	}
-	return newStream(path, maxFrames, func(c *Clip, i int) ([]byte, error) {
+	return newStream(path, r, func(c *Clip, i int) ([]byte, error) {
 		f, err := c.Frame(i)
 		if err != nil {
 			return nil, err
@@ -125,16 +113,17 @@ type stream struct {
 	err   error
 }
 
-func newStream(path string, maxFrames int, read func(c *Clip, i int) ([]byte, error)) (media.Stream, error) {
+func newStream(path string, r media.Range, read func(c *Clip, i int) ([]byte, error)) (media.Stream, error) {
 	c, err := List(path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
-	count := len(c.frames)
-	if maxFrames > 0 {
-		count = min(count, maxFrames)
+	r, ok := r.Of(len(c.frames))
+	if !ok {
+		return nil, fmt.Errorf("%s: no frame %d", filepath.Base(path), r.First)
 	}
-	return &stream{clip: c, count: count, read: read}, nil
+	c = c.Part(r)
+	return &stream{clip: c, count: len(c.frames), read: read}, nil
 }
 
 // Read implements io.Reader.
