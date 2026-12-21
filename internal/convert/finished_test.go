@@ -17,9 +17,8 @@ func convertOneFrame(t *testing.T, input string, opt Options) Result {
 	const side = 16
 	src := newFakeSource(media.ProResRAWCodec)
 	src.probe.HasAudio = false
-	data, _ := bayerFrame(0.1, 0.2, 0.16, nil)
 	src.packets.Reader = bytes.NewReader(prrfPacket(side, side, testRange))
-	src.frames.Reader = bytes.NewReader(data[:side*side*bytesPerSensel])
+	src.frames.Reader = bytes.NewReader(greyFrame(side, side))
 	res, err := Convert(context.Background(), src, input, opt)
 	if err != nil {
 		t.Fatal(err)

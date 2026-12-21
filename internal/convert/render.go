@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"sync"
 
+	"rawconv/internal/color"
 	"rawconv/internal/dng"
 )
 
@@ -37,6 +38,8 @@ const (
 	// pixel; more costs time and is not visible.
 	maxQuadsAveraged = 3
 	opaque           = 0xff
+	// cfaQuad is the side of one RGGB quad.
+	cfaQuad = 2
 )
 
 // toneCurve maps linear light to an sRGB code.
@@ -204,15 +207,15 @@ func (p *Preview) Render(w, h int, v View) *image.RGBA {
 
 // displayMatrix takes camera samples above black to linear sRGB, 1 being
 // display white, with white balance and gain applied.
-func (p *Preview) displayMatrix(gain float64) mat3 {
+func (p *Preview) displayMatrix(gain float64) color.Matrix {
 	neutral := p.color.AsShotNeutral
-	m := mat3{1, 0, 0, 0, 1, 0, 0, 0, 1}
-	if toXYZ, ok := mat3(p.color.ColorMatrix1).inverse(); ok {
-		m = srgbFromXYZ.mul(toXYZ)
+	m := color.Matrix{1, 0, 0, 0, 1, 0, 0, 0, 1}
+	if toXYZ, ok := color.Matrix(p.color.ColorMatrix1).Inverse(); ok {
+		m = color.SRGBFromXYZ.Mul(toXYZ)
 	}
 	h := p.first.hdr
 	gain /= float64(max(h.WhiteLevel()-h.BlackLevel(), 1))
-	white := m.mulVec(neutral)
+	white := m.MulVec(neutral)
 	for row := range white {
 		// Scaling each row keeps the neutral exactly grey.
 		if white[row] <= 0 {
@@ -248,7 +251,7 @@ type renderer struct {
 	split              int
 	// clip is the brightest value used of each channel; see clipLevels.
 	clip   [3]float64
-	matrix mat3
+	matrix color.Matrix
 	tone   *toneCurve
 }
 
@@ -277,7 +280,7 @@ func (r *renderer) row(img *image.RGBA, y int) {
 			rgb[c] = min(max(rgb[c]-r.black, 0), r.clip[c])
 		}
 		px := img.Pix[img.PixOffset(x, y):]
-		for c, v := range r.matrix.mulVec(rgb) {
+		for c, v := range r.matrix.MulVec(rgb) {
 			px[c] = r.tone.code(v)
 		}
 		px[3] = opaque

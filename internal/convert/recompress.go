@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"rawconv/internal/media"
 	"rawconv/internal/mov"
 	"rawconv/internal/prr"
 	"rawconv/internal/transrate"
@@ -22,43 +21,6 @@ const (
 	// partialExt marks a file that is still being written.
 	partialExt = ".partial"
 )
-
-// clipFile is an open source clip. Recompression reads the file itself and
-// not through a Source: it copies the container byte for byte, which no
-// decoder hands out.
-type clipFile struct {
-	*os.File
-	movie *mov.Movie
-}
-
-func openClip(input string) (*clipFile, error) {
-	f, err := os.Open(input)
-	if err != nil {
-		return nil, fmt.Errorf("open clip: %w", err)
-	}
-	movie, err := parseMovie(f)
-	if err != nil {
-		_ = f.Close() // only read; the parse error is the one to report
-		return nil, fmt.Errorf("%s: %w", filepath.Base(input), err)
-	}
-	return &clipFile{f, movie}, nil
-}
-
-func parseMovie(f *os.File) (*mov.Movie, error) {
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	return mov.Parse(f, st.Size())
-}
-
-// describe is what a target size is worked out from.
-func (c *clipFile) describe(p media.Probe) transrate.Clip {
-	return transrate.Clip{
-		Width: p.Width, Height: p.Height, Frames: len(c.movie.Samples),
-		FileBytes: c.movie.Size(), VideoBytes: c.movie.VideoBytes(),
-	}
-}
 
 // recompress writes input as a ProRes RAW clip of about opt.Target into
 // res.OutDir and completes res.
@@ -78,7 +40,7 @@ func recompress(ctx context.Context, input string, opt Options, res *Result) (er
 	}
 	opt.warnIfFull(estimate)
 
-	path := filepath.Join(res.OutDir, opt.outputName(input)+filepath.Ext(input))
+	path := filepath.Join(res.OutDir, opt.outputName(input)+movieExt(input))
 	partial := path + partialExt
 	out, err := os.Create(partial)
 	if err != nil {
@@ -104,23 +66,22 @@ func recompress(ctx context.Context, input string, opt Options, res *Result) (er
 
 // writeClip writes the clip with its frames fitted into budget and returns
 // the size of the file.
-func (o Options) writeClip(ctx context.Context, clip *clipFile, out mov.Output, budget int64, res *Result) (int64, error) {
-	tag := clip.movie.Tag
-	if o.Target.IsStandard() {
-		tag = mov.TagProResRAW
+func (o Options) writeClip(ctx context.Context, clip rawClip, out mov.Output, budget int64, res *Result) (int64, error) {
+	w, err := clip.newMovie(out, o.Target.IsStandard())
+	if err != nil {
+		return 0, err
 	}
-	w := clip.movie.NewWriter(out, tag)
 	workers := o.Workers
 	if workers <= 0 {
 		workers = runtime.NumCPU()
 	}
-	video := clip.movie.VideoBytes()
+	video := clip.describe(res.Probe).VideoBytes
 	t := &transcoder{
 		clip: clip, pool: transrate.NewPool(workers),
 		budget: transrate.NewBudget(budget, video), ratio: float64(max(budget, 0)) / float64(max(video, 1)),
 	}
-	total := len(clip.movie.Samples)
-	err := t.run(ctx, func(pkt []byte) error {
+	total := len(clip.packetSizes())
+	err = t.run(ctx, func(pkt []byte) error {
 		if res.Frames == 0 {
 			hdr, err := prr.ParseHeader(pkt)
 			if err != nil {
@@ -151,7 +112,7 @@ func (o Options) writeClip(ctx context.Context, clip *clipFile, out mov.Output, 
 // so each frame's budget knows exactly what those before it took and the
 // result does not depend on timing.
 type transcoder struct {
-	clip   *clipFile
+	clip   rawClip
 	pool   *transrate.Pool
 	budget *transrate.Budget
 	// ratio is the part of its size that a frame keeps on average.
@@ -180,7 +141,7 @@ func start[T any](work func() (T, error)) <-chan result[T] {
 // returns, no work is left running.
 func (t *transcoder) run(ctx context.Context, write func([]byte) error) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
-	samples := t.clip.movie.Samples
+	sizes := t.clip.packetSizes()
 	var measuring []<-chan result[*transrate.Frame]
 	var coding []<-chan result[[]byte]
 	defer func() {
@@ -192,11 +153,11 @@ func (t *transcoder) run(ctx context.Context, write func([]byte) error) (err err
 			<-c
 		}
 	}()
-	next, settled := 0, 0 // samples being measured, and with a settled size
-	for written := range samples {
-		for ; next < len(samples) && next < written+framesInFlight; next++ {
-			s := samples[next]
-			measuring = append(measuring, start(func() (*transrate.Frame, error) { return t.measure(ctx, s) }))
+	next, settled := 0, 0 // frames being measured, and with a settled size
+	for written := range sizes {
+		for ; next < len(sizes) && next < written+framesInFlight; next++ {
+			i := next
+			measuring = append(measuring, start(func() (*transrate.Frame, error) { return t.measure(ctx, i, sizes[i]) }))
 		}
 		// Settle all frames but the newest half, so that coding overlaps
 		// with measuring.
@@ -206,7 +167,7 @@ func (t *transcoder) run(ctx context.Context, write func([]byte) error) (err err
 			if m.err != nil {
 				return fmt.Errorf("frame %d: %w", settled, m.err)
 			}
-			choice := t.settle(m.value, samples[settled].Size)
+			choice := t.settle(m.value, sizes[settled])
 			coding = append(coding, start(func() ([]byte, error) { return m.value.Encode(ctx, t.pool, choice) }))
 			settled++
 		}
@@ -222,12 +183,12 @@ func (t *transcoder) run(ctx context.Context, write func([]byte) error) (err err
 	return nil
 }
 
-func (t *transcoder) measure(ctx context.Context, s mov.Sample) (*transrate.Frame, error) {
-	pkt, err := t.clip.movie.ReadSample(s)
+func (t *transcoder) measure(ctx context.Context, i, size int) (*transrate.Frame, error) {
+	pkt, err := t.clip.packet(ctx, i)
 	if err != nil {
 		return nil, err
 	}
-	return transrate.Analyze(ctx, t.pool, pkt, int(t.ratio*float64(s.Size)))
+	return transrate.Analyze(ctx, t.pool, pkt, int(t.ratio*float64(size)))
 }
 
 // settle picks how to store the next frame, of size bytes in the source.
@@ -246,7 +207,7 @@ func (t *transcoder) settle(f *transrate.Frame, size int) transrate.Choice {
 // It writes nothing. It is for testing the transcoder on real clips.
 func CheckPassthrough(ctx context.Context, input string, opt Options) (transrate.Passthrough, error) {
 	var sum transrate.Passthrough
-	clip, err := openClip(input)
+	clip, err := openMovie(input)
 	if err != nil {
 		return sum, err
 	}

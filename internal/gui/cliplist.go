@@ -15,9 +15,13 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"rawconv/internal/cdng"
 	"rawconv/internal/convert"
 	"rawconv/internal/media"
 )
+
+// dngExt is the extension of a frame, which stands for its whole folder.
+const dngExt = ".dng"
 
 // Sizes of a row of the clip list.
 const (
@@ -53,7 +57,7 @@ func (u *ui) newClipList() *clipList {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		if id < len(u.clips) {
-			o.(*clipRow).show(u.clips[id], u.clipSize(u.clips[id]))
+			o.(*clipRow).show(u.clips[id], u.clipSize(u.clips[id]), u.clips[id].convertible(u.selectedFormat()))
 		}
 	}
 	l.OnSelected = u.selectClip
@@ -88,13 +92,17 @@ func (r *clipRow) CreateRenderer() fyne.WidgetRenderer {
 }
 
 // show fills the row with c, which is expected to take size bytes, or 0
-// when that is not known.
-func (r *clipRow) show(c *clip, size int64) {
+// when that is not known. convertible is false if the chosen format cannot
+// be made from it.
+func (r *clipRow) show(c *clip, size int64, convertible bool) {
 	r.name.SetText(filepath.Base(c.path))
 	r.info.SetText(clipInfo(c.probe))
 	r.status.Importance = widget.MediumImportance
 	status := c.status
 	switch {
+	case status == statusQueued && c.probe != nil && !convertible:
+		status = statusWrongFormat
+		r.status.Importance = widget.WarningImportance
 	case status == statusQueued && size > 0:
 		status = fmt.Sprintf(rowSizeFormat, convert.FormatSize(c.sourceSize), convert.FormatSize(size))
 	case status == statusDone:
@@ -109,6 +117,12 @@ func (r *clipRow) show(c *clip, size int64) {
 	} else {
 		r.bar.Hide()
 	}
+}
+
+// convertible reports whether c can be converted to f. It is false until c
+// was read.
+func (c *clip) convertible(f convert.Format) bool {
+	return c.probe != nil && f.Accepts(*c.probe) == nil
 }
 
 // clipInfo is the resolution, frame rate and length of a clip, or nothing
@@ -142,10 +156,22 @@ func (u *ui) selectClip(id widget.ListItemID) {
 
 // clipsAdded shows clips that addPath queued. Call it on the UI thread.
 func (u *ui) clipsAdded() {
+	u.chooseFormat()
 	u.refreshList()
 	u.probeClips()
 	if u.selected == nil {
 		u.selectNear(0)
+	}
+}
+
+// chooseFormat switches to ProRes RAW when the list holds only CinemaDNG
+// clips, as nothing else can be made from them.
+func (u *ui) chooseFormat() {
+	u.mu.Lock()
+	onlyDNG := len(u.clips) > 0 && !slices.ContainsFunc(u.clips, func(c *clip) bool { return isClip(c.path) })
+	u.mu.Unlock()
+	if onlyDNG {
+		u.format.SetSelected(convert.FormatProResRAW.Label())
 	}
 }
 
@@ -217,20 +243,20 @@ func (u *ui) probeClips() {
 		}
 	}
 	u.mu.Unlock()
-	tools := u.tools
+	src := u.source()
 	go func() {
 		for _, c := range todo {
-			p, err := tools.ProbeFile(context.Background(), c.path)
-			var file os.FileInfo
+			p, err := src.ProbeFile(context.Background(), c.path)
+			var size int64
 			if err == nil {
-				file, err = os.Stat(c.path)
+				size, _, err = convert.SourceState(c.path)
 			}
 			if err != nil {
 				u.logf(probeErrorFormat, filepath.Base(c.path), err)
 				continue
 			}
 			u.mu.Lock()
-			c.probe, c.sourceSize = &p, file.Size()
+			c.probe, c.sourceSize = &p, size
 			u.mu.Unlock()
 			fyne.Do(u.updateEstimate)
 		}
@@ -243,7 +269,8 @@ func isClip(p string) bool {
 		!strings.HasPrefix(filepath.Base(p), appleDoublePrefix)
 }
 
-// addPath queues a clip, or every clip under a folder. Unreadable paths are
+// addPath queues a clip, or every clip under a folder: movies, and folders
+// of DNG frames. Unreadable paths are
 // logged, not fatal: the rest of a dropped batch still gets queued.
 func (u *ui) addPath(p string) {
 	st, err := os.Stat(p)
@@ -258,6 +285,10 @@ func (u *ui) addPath(p string) {
 				u.logf("skip %s: %v", path, err)
 				return nil
 			}
+			if d.IsDir() && cdng.IsClip(path) {
+				files = append(files, path)
+				return filepath.SkipDir
+			}
 			if !d.IsDir() && isClip(path) {
 				files = append(files, path)
 			}
@@ -268,6 +299,8 @@ func (u *ui) addPath(p string) {
 		}
 	} else if isClip(p) {
 		files = []string{p}
+	} else if dir := filepath.Dir(p); strings.EqualFold(filepath.Ext(p), dngExt) && cdng.IsClip(dir) {
+		files = []string{dir} // one frame stands for its clip
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()

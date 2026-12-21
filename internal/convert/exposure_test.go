@@ -10,6 +10,14 @@ import (
 
 var gh7Camera = CameraInfo{Make: "Panasonic", Model: "DC-GH7"}
 
+// gh7Header holds Panasonic GH7 header values.
+var gh7Header = prr.Header{Gain: 8.1459, WBRed: 2.31934, WBBlue: 1.63281}
+
+// gh7BaselineExposure is log2 of gh7Header's gain.
+const gh7BaselineExposure = 3.02607
+
+const tolerance = 1e-4
+
 func TestExposureOffsets(t *testing.T) {
 	const a7s3Gain, a7s3Exposure = 11.8, 3.56071
 	for _, tc := range []struct {

@@ -63,7 +63,7 @@ func TestEstimateUsesMeasuredFrames(t *testing.T) {
 	u := &ui{app: a, win: a.NewWindow("")}
 	u.build()
 	u.compression.SetSelected(dng.Ratio8.Label())
-	probe := &media.Probe{Width: 5728, Height: 3024, Frames: 100}
+	probe := &media.Probe{Codec: media.ProResRAWCodec, Width: 5728, Height: 3024, Frames: 100}
 	u.clips = []*clip{{probe: probe, sourceSize: 2e9}}
 	u.updateEstimate()
 	if u.estimate.Text != estimateMeasuring {

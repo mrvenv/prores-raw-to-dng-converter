@@ -7,6 +7,9 @@ as the app.
 rawconv-cli [flags] clip.mov [clip2.mov ...]
 ```
 
+Instead of a movie, a clip can be a folder of CinemaDNG frames; use it with
+`-format prores-raw` ([experimental](USAGE.md#cinemadng-to-prores-raw)).
+
 It comes with every [release](https://github.com/mrvenv/prores-raw-to-dng-converter/releases):
 in the `cli/` folder on macOS, next to the app on Windows and Linux. Run it from
 that folder, for example as `./rawconv-cli`, and keep `ffmpeg` and `ffprobe`
@@ -30,6 +33,9 @@ rawconv-cli -compression resolve-8:1 -o out /Volumes/CARD/*.mov
 # The same clip as ProRes RAW, half the size
 rawconv-cli -format prores-raw -target-ratio 0.5 -o out clip.mov
 
+# CinemaDNG frames as ProRes RAW (experimental)
+rawconv-cli -format prores-raw -target-ratio 0.9 -o out A001_C003_8to1/
+
 # Try a setting on the first 48 frames, without audio
 rawconv-cli -frames 48 -audio=false -o test clip.mov
 ```
@@ -41,7 +47,7 @@ Flags go before the clips.
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-o <folder>` | current folder | Output folder |
-| `-format <format>` | `dng` | `dng` for CinemaDNG, `prores-raw` for [smaller ProRes RAW](USAGE.md#smaller-prores-raw) |
+| `-format <format>` | `dng` | `dng` for CinemaDNG, `prores-raw` for [ProRes RAW](USAGE.md#smaller-prores-raw) |
 | `-compression <mode>` | `12bit` | `none`, `lossless`, `12bit`, `3:1`, `5:1`, `8:1`, `resolve-3:1`, `resolve-5:1`, `resolve-8:1`, `resolve-12:1` or `resolve-16:1`; see [Compression](COMPRESSION.md) |
 | `-exposure <stops>` | `0` | Make clips brighter (`1.5`) or darker (`-1`) than the automatic exposure, from -5 to 5 stops; see [Exposure](USAGE.md#exposure) |
 | `-frames <n>` | all | Convert only the first `n` frames |

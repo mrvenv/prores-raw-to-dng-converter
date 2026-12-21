@@ -11,6 +11,9 @@ import (
 // ProResRAWCodec is Probe.Codec of ProRes RAW, as ffmpeg spells it.
 const ProResRAWCodec = "prores_raw"
 
+// CinemaDNGCodec is Probe.Codec of a folder of DNG frames.
+const CinemaDNGCodec = "cinemadng"
+
 // Probe describes an input clip.
 type Probe struct {
 	Codec           string

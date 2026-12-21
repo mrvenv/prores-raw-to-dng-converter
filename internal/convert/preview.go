@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"rawconv/internal/color"
 	"rawconv/internal/dng"
 	"rawconv/internal/media"
 	"rawconv/internal/prr"
@@ -21,7 +22,7 @@ type Preview struct {
 	input string
 	fw    frameWriter
 	first job
-	color ColorInfo
+	color color.Info
 }
 
 // LoadPreview reads the first frame of input.
@@ -30,8 +31,8 @@ func LoadPreview(ctx context.Context, src media.Source, input string) (*Preview,
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCodec(input, probe); err != nil {
-		return nil, err
+	if err := FormatProResRAW.Accepts(probe); err != nil { // the format that takes every clip
+		return nil, fmt.Errorf("%s: %w", filepath.Base(input), err)
 	}
 	first, err := readFirstFrame(ctx, src, input)
 	if err != nil {
@@ -41,7 +42,7 @@ func LoadPreview(ctx context.Context, src media.Source, input string) (*Preview,
 	fw.measureColor(first)
 	// The camera's own offset is left out: it makes up for what Resolve adds
 	// to that camera, and the preview adds nothing.
-	return &Preview{input: input, fw: fw, first: first, color: ColorFromHeader(first.hdr, fw.auto)}, nil
+	return &Preview{input: input, fw: fw, first: first, color: color.FromHeader(first.hdr, fw.auto)}, nil
 }
 
 // readFirstFrame reads one packet and the frame decoded from it.
@@ -106,11 +107,12 @@ func (p *Preview) RestoreProResRAW(ctx context.Context, t transrate.Target) (Res
 	if err != nil {
 		return RestoredFrame{}, err
 	}
-	budget := transrate.NewBudget(t.VideoBudget(clip.describe(p.fw.probe)), clip.movie.VideoBytes())
+	source := clip.describe(p.fw.probe)
+	budget := transrate.NewBudget(t.VideoBudget(source), source.VideoBytes)
+	pool, share := transrate.NewPool(runtime.NumCPU()), budget.Share(clip.packetSizes()[0])
 	if err := clip.Close(); err != nil {
 		return RestoredFrame{}, err
 	}
-	pool, share := transrate.NewPool(runtime.NumCPU()), budget.Share(len(p.first.pkt))
 	frame, err := transrate.Analyze(ctx, pool, p.first.pkt, share)
 	if err != nil {
 		return RestoredFrame{}, err
@@ -131,6 +133,9 @@ func (p *Preview) FrameBytes(c dng.Compression) (int64, error) {
 
 // calibrated is a writer set up to compress the frame with c.
 func (p *Preview) calibrated(c dng.Compression) (*frameWriter, error) {
+	if err := FormatCinemaDNG.Accepts(p.fw.probe); err != nil {
+		return nil, err
+	}
 	fw := p.fw // a copy: calibrate writes to it
 	fw.compression = c
 	if c.TargetRatio() > 0 {
@@ -139,12 +144,4 @@ func (p *Preview) calibrated(c dng.Compression) (*frameWriter, error) {
 		}
 	}
 	return &fw, nil
-}
-
-// checkCodec reports a clip that is not ProRes RAW.
-func checkCodec(input string, p media.Probe) error {
-	if p.Codec != media.ProResRAWCodec {
-		return fmt.Errorf("%s: codec is %q, %w", filepath.Base(input), p.Codec, ErrNotProResRAW)
-	}
-	return nil
 }

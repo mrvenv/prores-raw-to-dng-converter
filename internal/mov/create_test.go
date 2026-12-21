@@ -23,7 +23,8 @@ func TestCreate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := c.Close(); err != nil {
+	size, err := c.Close()
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := out.Close(); err != nil {
@@ -32,6 +33,9 @@ func TestCreate(t *testing.T) {
 	file, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if size != int64(len(file)) {
+		t.Errorf("size %d, want %d", size, len(file))
 	}
 	m := parse(t, file)
 	if m.Tag != TagProResRAWHQ || len(m.Samples) != len(frames) {

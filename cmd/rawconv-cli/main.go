@@ -1,5 +1,5 @@
-// Command rawconv-cli converts ProRes RAW clips to CinemaDNG, or to smaller
-// ProRes RAW, from the terminal.
+// Command rawconv-cli converts ProRes RAW clips to CinemaDNG or to smaller
+// ProRes RAW, and CinemaDNG clips to ProRes RAW, from the terminal.
 package main
 
 import (
@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"time"
 
+	"rawconv/internal/cdng"
 	"rawconv/internal/convert"
 	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
@@ -25,7 +26,7 @@ const (
 )
 
 const (
-	usageLine = "usage: rawconv-cli [flags] clip.mov [clip2.mov ...]"
+	usageLine = "usage: rawconv-cli [flags] clip [clip2 ...]\n\nA clip is a ProRes RAW movie or, with -format prores-raw, a folder of CinemaDNG frames."
 	// progressInterval limits how often the progress line is redrawn.
 	progressInterval = 500 * time.Millisecond
 	// progressLineFormat redraws the line in place; the trailing spaces
@@ -196,7 +197,7 @@ func run(s settings) bool {
 
 func convertClip(ctx context.Context, tools ffmpeg.Tools, clip string, opt convert.Options) error {
 	start := time.Now()
-	res, err := convert.Convert(ctx, tools, clip, opt)
+	res, err := convert.Convert(ctx, cdng.Source{Movies: tools}, clip, opt)
 	fmt.Println()
 	if err != nil || res.Skipped { // Convert has logged that it skipped
 		return err

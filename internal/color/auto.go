@@ -1,4 +1,4 @@
-package convert
+package color
 
 import (
 	"encoding/binary"
@@ -8,11 +8,11 @@ import (
 	"rawconv/internal/prr"
 )
 
-// AutoColor is white balance and exposure measured from a frame's pixels,
+// Auto is white balance and exposure measured from a frame's pixels,
 // for clips whose header lacks them. It is measured once, on the first
 // frame, so the whole clip gets one setting and does not flicker. The zero
 // value measured nothing.
-type AutoColor struct {
+type Auto struct {
 	HasWB         bool
 	WBRed, WBBlue float64 // multipliers like the header's, green = 1
 	HasExposure   bool
@@ -27,6 +27,8 @@ const (
 	autoSampleStep = 4
 	// cfaQuad is the side of one RGGB quad.
 	cfaQuad = 2
+	// bytesPerSample is the size of a bayer_rggb16le sample.
+	bytesPerSample = 2
 	// autoClipLevel and autoDarkLevel (normalised 0..1) leave clipped
 	// highlights, whose colour is the sensor's limit rather than the light,
 	// and near-black sensels, which are mostly noise, out of white balance.
@@ -50,18 +52,18 @@ const (
 )
 
 // NeedsAuto reports whether h lacks white balance or exposure, so the clip
-// needs MeasureAuto.
+// needs Measure.
 func NeedsAuto(h prr.Header) bool {
-	return !validFactor(h.WBRed) || !validFactor(h.WBBlue) || !validFactor(h.Gain)
+	return !IsFactor(h.WBRed) || !IsFactor(h.WBBlue) || !IsFactor(h.Gain)
 }
 
-// MeasureAuto measures white balance (grey world: the frame's average
+// Measure measures white balance (grey world: the frame's average
 // colour is taken as neutral) and exposure (the median green lands on
 // autoMidGreyStops) from a bayer_rggb16le frame described by h. What it
 // cannot measure, such as either on a black frame, is left out.
-func MeasureAuto(data []byte, h prr.Header) AutoColor {
-	var auto AutoColor
-	if h.Width < cfaQuad || h.Height < cfaQuad || len(data) < h.Width*h.Height*bytesPerSensel {
+func Measure(data []byte, h prr.Header) Auto {
+	var auto Auto
+	if h.Width < cfaQuad || h.Height < cfaQuad || len(data) < h.Width*h.Height*bytesPerSample {
 		return auto
 	}
 	black := float64(h.BlackLevel())
@@ -70,7 +72,7 @@ func MeasureAuto(data []byte, h prr.Header) AutoColor {
 		return auto
 	}
 	sensel := func(x, y int) float64 {
-		v := float64(binary.LittleEndian.Uint16(data[bytesPerSensel*(y*h.Width+x):]))
+		v := float64(binary.LittleEndian.Uint16(data[bytesPerSample*(y*h.Width+x):]))
 		return (v - black) / span
 	}
 
@@ -104,7 +106,7 @@ func MeasureAuto(data []byte, h prr.Header) AutoColor {
 	return auto
 }
 
-// validFactor reports whether a header multiplier is usable: positive and finite.
-func validFactor(x float64) bool { return x > 0 && !math.IsNaN(x) && !math.IsInf(x, 0) }
+// IsFactor reports whether a header multiplier is usable: positive and finite.
+func IsFactor(x float64) bool { return x > 0 && !math.IsNaN(x) && !math.IsInf(x, 0) }
 
 func inRange(x, lo, hi float64) bool { return x >= lo && x <= hi }

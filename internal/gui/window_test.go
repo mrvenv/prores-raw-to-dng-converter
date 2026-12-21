@@ -54,6 +54,31 @@ func TestSelectAndRemoveClips(t *testing.T) {
 	}
 }
 
+// A folder of frames is one clip, whether it, a folder around it or one of
+// its frames is dropped, and it can only become ProRes RAW.
+func TestAddDNGFolder(t *testing.T) {
+	card := t.TempDir()
+	dir := filepath.Join(card, "A001")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	frame := filepath.Join(dir, "A001_0.dng")
+	if err := os.WriteFile(frame, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, dropped := range []string{card, dir, frame} {
+		u := newTestUI(t)
+		u.addPath(dropped)
+		u.clipsAdded()
+		if len(u.clips) != 1 || u.clips[0].path != dir {
+			t.Errorf("%s: %d clips", dropped, len(u.clips))
+		}
+		if u.selectedFormat() != convert.FormatProResRAW {
+			t.Errorf("%s: the format is still CinemaDNG", dropped)
+		}
+	}
+}
+
 // Only the preview grows with the window, and the sizes are remembered.
 func TestPanesKeepTheirSize(t *testing.T) {
 	u := newTestUI(t)

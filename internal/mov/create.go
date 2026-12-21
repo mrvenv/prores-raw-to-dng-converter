@@ -18,15 +18,31 @@ type Clip struct {
 	// since midnight, and DropFrame how it is counted.
 	FirstFrame int
 	DropFrame  bool
+	// Audio is nil for a movie without sound.
+	Audio *Audio
 }
 
-// Creator writes a movie from nothing: a ProRes RAW track and a timecode
-// track, with the movie atom at the end.
+// Audio describes uncompressed sound: big-endian PCM, interleaved.
+type Audio struct{ Channels, SampleRate, BitsPerSample int }
+
+// frameSize is the size of one sample of every channel.
+func (a Audio) frameSize() int { return a.Channels * a.BitsPerSample / bitsPerByte }
+
+// audioTags are the sample formats a movie may have, by bits per sample.
+var audioTags = map[int]string{16: "twos", 24: "in24"}
+
+// Creator writes a movie from nothing: a ProRes RAW track, a timecode
+// track and, if there is sound, an audio track, with the movie atom at the end.
 type Creator struct {
 	clip    Clip
 	out     Output
 	written int64
 	sizes   []int
+	offsets []int64 // of the frames
+	// audioChunks are the offsets of the pieces of sound, audioFrames how
+	// many samples of every channel each has.
+	audioChunks []int64
+	audioFrames []int
 }
 
 // Fields of the atoms a Creator writes (QuickTime File Format). Times are
@@ -47,6 +63,8 @@ const (
 	timecode24Hour = 2
 	videoTrack     = 1
 	timecodeTrack  = 2
+	audioTrack     = 3
+	bitsPerByte    = 8
 	proResRAWHQ    = "Apple ProRes RAW HQ"
 	// mediaHeaderStart is where the media data atom's header lies: after
 	// the file type atom.
@@ -60,6 +78,9 @@ func NewCreator(out Output, clip Clip) (*Creator, error) {
 	}
 	if clip.Tag != TagProResRAW && clip.Tag != TagProResRAWHQ {
 		return nil, fmt.Errorf("mov: unknown codec tag %q", clip.Tag)
+	}
+	if a := clip.Audio; a != nil && (audioTags[a.BitsPerSample] == "" || a.Channels <= 0 || a.SampleRate <= 0 || a.SampleRate > math.MaxUint16) {
+		return nil, fmt.Errorf("mov: audio of %d bits, %d channels and %d Hz is not supported", a.BitsPerSample, a.Channels, a.SampleRate)
 	}
 	c := &Creator{clip: clip, out: out}
 	head := leaf("ftyp", []byte("qt  "), u32(0), []byte("qt  ")).appendTo(nil)
@@ -87,22 +108,35 @@ func (c *Creator) write(b []byte) error {
 
 // WriteFrame adds a frame.
 func (c *Creator) WriteFrame(pkt []byte) error {
-	c.sizes = append(c.sizes, len(pkt))
+	c.sizes, c.offsets = append(c.sizes, len(pkt)), append(c.offsets, c.written)
 	return c.write(pkt)
 }
 
-// Close finishes the movie. It does not close the output.
-func (c *Creator) Close() error {
-	if len(c.sizes) == 0 {
-		return errors.New("mov: a movie needs a frame")
+// WriteAudio adds samples of the clip's Audio, whole ones of every channel.
+// Sound that follows the frames it belongs to closely plays best.
+func (c *Creator) WriteAudio(samples []byte) error {
+	if c.clip.Audio == nil || len(samples)%c.clip.Audio.frameSize() != 0 {
+		return errors.New("mov: not samples of the clip's audio")
 	}
-	if c.duration() > math.MaxUint32 {
-		return errors.New("mov: the movie is too long")
+	c.audioChunks = append(c.audioChunks, c.written)
+	c.audioFrames = append(c.audioFrames, len(samples)/c.clip.Audio.frameSize())
+	return c.write(samples)
+}
+
+// Close finishes the movie and returns its size. It does not close the
+// output.
+func (c *Creator) Close() (int64, error) {
+	if len(c.sizes) == 0 {
+		return 0, errors.New("mov: a movie needs a frame")
+	}
+	if c.duration() > math.MaxUint32 || c.audioLength() > math.MaxUint32 {
+		return 0, errors.New("mov: the movie is too long")
 	}
 	if _, err := c.out.WriteAt(c.mediaHeader(), mediaHeaderStart); err != nil {
-		return fmt.Errorf("mov: %w", err)
+		return 0, fmt.Errorf("mov: %w", err)
 	}
-	return c.write(c.movie().appendTo(nil))
+	err := c.write(c.movie().appendTo(nil))
+	return c.written, err
 }
 
 func (c *Creator) duration() int { return len(c.sizes) * c.clip.FrameTime }
@@ -111,23 +145,70 @@ func (c *Creator) duration() int { return len(c.sizes) * c.clip.FrameTime }
 var matrix = u32(unityScale, 0, 0, 0, unityScale, 0, 0, 0, unityW)
 
 func (c *Creator) movie() *atom {
+	tracks := []*atom{c.video(), c.timecode()}
+	if len(c.audioChunks) > 0 {
+		tracks = append(tracks, c.audio())
+	}
 	header := leaf("mvhd", u32(0, 0, 0, c.clip.TimeScale, c.duration(), unityScale), u16(volumeFull), make([]byte, 10),
-		matrix, make([]byte, 24), u32(timecodeTrack+1))
-	return &atom{kind: typeMovie, children: []*atom{header, c.video(), c.timecode()}}
+		matrix, make([]byte, 24), u32(audioTrack+1))
+	return &atom{kind: typeMovie, children: append([]*atom{header}, tracks...)}
 }
 
 func (c *Creator) video() *atom {
-	first := int64(mediaHeaderStart + longAtomHeaderSize + sizeEntrySize)
-	sizes, offsets := u32(0, 0, len(c.sizes)), u32(0, len(c.sizes))
-	for _, size := range c.sizes {
-		sizes = append(sizes, u32(size)...)
-		offsets = binary.BigEndian.AppendUint64(offsets, uint64(first))
-		first += int64(size)
-	}
+	sizes := append(u32(0, 0, len(c.sizes)), u32(c.sizes...)...)
 	table := c.sampleTable(c.videoDescription(), len(c.sizes), c.clip.FrameTime)
-	table.children = append(table.children, leaf(typeSizes, sizes), leaf(typeOffsets64, offsets))
+	table.children = append(table.children, leaf(typeSizes, sizes), offsetTable(c.offsets))
 	mediaHeader := leaf("vmhd", u32(1), u16(copyMode, middleGrey, middleGrey, middleGrey))
 	return c.track(videoTrack, "vide", mediaHeader, table)
+}
+
+func offsetTable(offsets []int64) *atom {
+	table := u32(0, len(offsets))
+	for _, o := range offsets {
+		table = binary.BigEndian.AppendUint64(table, uint64(o))
+	}
+	return leaf(typeOffsets64, table)
+}
+
+// audioLength is the number of samples of every channel.
+func (c *Creator) audioLength() int {
+	sum := 0
+	for _, n := range c.audioFrames {
+		sum += n
+	}
+	return sum
+}
+
+func (c *Creator) audio() *atom {
+	const pcmVersion, bytesPer16Bits = 1, 2
+	a := *c.clip.Audio
+	description := &atom{kind: audioTags[a.BitsPerSample], payload: join(
+		make([]byte, 6), u16(1), // data reference
+		u16(pcmVersion, 0), u32(0), u16(a.Channels, 16, 0, 0), u32(a.SampleRate<<16),
+		u32(1, a.BitsPerSample/bitsPerByte, a.frameSize(), bytesPer16Bits),
+	)}
+	table := &atom{kind: typeSampleTable, children: []*atom{
+		leaf(typeDescription, u32(0, 1), description.appendTo(nil)),
+		leaf("stts", u32(0, 1, c.audioLength(), 1)),
+		chunkMap(c.audioFrames),
+		leaf(typeSizes, u32(0, a.frameSize(), c.audioLength())),
+		offsetTable(c.audioChunks),
+	}}
+	return c.track(audioTrack, "soun", leaf("smhd", u32(0, 0)), table)
+}
+
+// chunkMap says how many samples each chunk has; an entry holds until the
+// next one.
+func chunkMap(counts []int) *atom {
+	var entries []byte
+	n := 0
+	for i, count := range counts {
+		if i == 0 || count != counts[i-1] {
+			entries = append(entries, u32(i+1, count, 1)...)
+			n++
+		}
+	}
+	return leaf(typeChunkMap, u32(0, n), entries)
 }
 
 func (c *Creator) videoDescription() []byte {
@@ -178,15 +259,22 @@ func (c *Creator) sampleTable(description []byte, count, length int) *atom {
 }
 
 func (c *Creator) track(id int, handler string, mediaHeader, table *atom) *atom {
-	width, height := c.clip.Width, c.clip.Height
-	children := []*atom{leaf("tkhd", u32(trackEnabled, 0, 0, id, 0, c.duration()), make([]byte, 16), matrix, u32(width<<16, height<<16))}
+	width, height, volume := c.clip.Width, c.clip.Height, 0
+	timeScale, duration := c.clip.TimeScale, c.duration()
+	trackDuration := duration
+	if id == audioTrack {
+		width, height, volume = 0, 0, volumeFull
+		timeScale, duration = c.clip.Audio.SampleRate, c.audioLength()
+		trackDuration = int(int64(duration) * int64(c.clip.TimeScale) / int64(timeScale))
+	}
+	children := []*atom{leaf("tkhd", u32(trackEnabled, 0, 0, id, 0, trackDuration), make([]byte, 12), u16(volume, 0), matrix, u32(width<<16, height<<16))}
 	if id == videoTrack {
 		children = append(children, leaf("tref", leaf("tmcd", u32(timecodeTrack)).appendTo(nil)))
 	}
 	refs := &atom{kind: typeDataInfo, children: []*atom{leaf(typeDataRefs, u32(0, 1), leaf("alis", u32(selfContainedFlag)).appendTo(nil))}}
 	info := &atom{kind: typeMediaInfo, children: []*atom{mediaHeader, handlerAtom("dhlr", "alis"), refs, table}}
 	media := &atom{kind: typeMedia, children: []*atom{
-		leaf("mdhd", u32(0, 0, 0, c.clip.TimeScale, c.duration()), u16(languageNone, 0)),
+		leaf("mdhd", u32(0, 0, 0, timeScale, duration), u16(languageNone, 0)),
 		handlerAtom("mhlr", handler), info,
 	}}
 	return &atom{kind: typeTrack, children: append(children, media)}

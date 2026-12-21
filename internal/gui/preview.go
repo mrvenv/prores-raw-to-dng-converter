@@ -195,9 +195,9 @@ func (p *previewPane) open(path string) {
 	p.note.SetText(previewLoading)
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
-	tools := p.u.tools
+	src := p.u.source()
 	go func() {
-		preview, err := convert.LoadPreview(ctx, tools, path)
+		preview, err := convert.LoadPreview(ctx, src, path)
 		fyne.Do(func() {
 			if ctx.Err() == nil { // else another clip was selected
 				p.loaded(preview, err)

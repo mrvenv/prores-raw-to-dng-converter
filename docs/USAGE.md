@@ -1,7 +1,7 @@
 # Converting clips
 
 From ProRes RAW clips to CinemaDNG in DaVinci Resolve, or to
-[smaller ProRes RAW](#smaller-prores-raw). If the app is not
+[smaller ProRes RAW](#smaller-prores-raw), and [from CinemaDNG to ProRes RAW](#cinemadng-to-prores-raw). If the app is not
 installed yet, start with [Installation](INSTALLATION.md).
 
 ![The app window during a conversion](images/app.png)
@@ -18,7 +18,7 @@ sent unless you agree; [Privacy](PRIVACY.md) lists what that is.
 2. **Choose the output folder** under **Save to**. The default is `Movies/CinemaDNG` in your home
    folder.
 3. **Choose the format** under **Convert to**. **CinemaDNG** is the default and what the next steps are
-   about; the other one is [ProRes RAW (smaller)](#smaller-prores-raw).
+   about; the other one is [ProRes RAW](#smaller-prores-raw).
 4. **Choose the compression.** **12-bit** is a good default.
    The **Resolve only** modes are smaller but visibly softer;
    [Compression](COMPRESSION.md) explains them all. The list shows the size of
@@ -40,7 +40,7 @@ sizes of the window, the list and the log. Drag their edges to change them.
 
 ## Smaller ProRes RAW
 
-Choose **ProRes RAW (smaller)** as the format to keep a clip as ProRes RAW and make
+Choose **ProRes RAW** as the format to keep a clip as ProRes RAW and make
 its file smaller, for example a 60 GB HQ clip about 30 GB. Type the **Size of each
 clip**, or pick one from the list:
 
@@ -100,6 +100,21 @@ you can still adjust it in Resolve.
 
 The correction applies to every clip in the list, so convert clips that need
 different ones separately. The menu returns to Automatic when you restart the app.
+
+## CinemaDNG to ProRes RAW
+
+> [!WARNING]
+> This is experimental: the result has not been checked in DaVinci Resolve or Final Cut
+> Pro yet. Keep the DNG frames.
+
+Drop the folder that holds the `.dng` frames of a clip, or a folder with many such
+folders. Each one is a single clip in the list. The format changes to **ProRes RAW**,
+the only one such a clip can be converted to, and the
+[size of each clip](#smaller-prores-raw) is a part of the size of the frames.
+
+The movie gets the frame rate and timecode of the frames and the sound of a WAV file in
+the same folder. Frames made by this app work; raw frames written by a camera or
+another program may be refused.
 
 ## What you get
 
@@ -179,6 +194,7 @@ camera it was.
 | `warning: … frames are larger than … allows` | ProRes RAW cannot get this small on this clip. The file is as small as possible. |
 | `warning: the clip is not larger than … already` | The clip is copied without loss. |
 | `ERROR <clip>: …` | This clip failed; the others still convert. Often the clip is not ProRes RAW, or the disk is full. |
+| `choose ProRes RAW to convert it` | The clip is [a CinemaDNG folder](#cinemadng-to-prores-raw) and the format is CinemaDNG. |
 | `skip <path>: …` | This file or folder could not be read. |
 
 Still stuck? [Open an issue](https://github.com/mrvenv/prores-raw-to-dng-converter/issues)

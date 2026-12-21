@@ -5,3 +5,6 @@ package version
 // -ldflags "-X rawconv/internal/version.Version=..." (see scripts/package.sh
 // and CONTRIBUTING.md, "Releasing"). Local builds keep the default.
 var Version = "dev"
+
+// Software is the name of the program in the files it writes.
+const Software = "rawconv"

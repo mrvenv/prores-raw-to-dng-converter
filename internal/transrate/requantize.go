@@ -9,8 +9,9 @@ import (
 
 // ladder are the scales tried for a tile, as multiples of its own. Whole
 // multiples lose the least for their size, as the old steps fall on the new
-// ones.
-var ladder = []float64{1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, 12, 16}
+// ones. The last ones are for tiles stored very finely, as those made from
+// CinemaDNG are.
+var ladder = []float64{1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48}
 
 // scalesFor are the scales to try for a tile stored at scale, from the next
 // coarser one up to limit, the coarsest the frame can take.

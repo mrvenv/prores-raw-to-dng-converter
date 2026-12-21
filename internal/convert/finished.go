@@ -35,11 +35,11 @@ type conversion struct {
 // newConversion describes converting input, probed as p, with opt; Frames
 // and OutputSize are left for when they are known.
 func newConversion(input string, p media.Probe, opt Options) (conversion, error) {
-	st, err := os.Stat(input)
+	size, modified, err := SourceState(input)
 	if err != nil {
-		return conversion{}, fmt.Errorf("source: %w", err)
+		return conversion{}, err
 	}
-	c := conversion{Version: version.Version, SourceSize: st.Size(), SourceModified: st.ModTime().UTC()}
+	c := conversion{Version: version.Version, SourceSize: size, SourceModified: modified.UTC()}
 	if opt.Format == FormatProResRAW {
 		c.Format, c.Target = opt.Format.String(), opt.Target.String()
 		return c, nil
@@ -84,7 +84,7 @@ func FinishedFrames(input string, p media.Probe, opt Options) int {
 // hasOutput reports whether dir holds every file c wrote.
 func hasOutput(dir, input, base string, c conversion) bool {
 	if c.Format == FormatProResRAW.String() {
-		st, err := os.Stat(filepath.Join(dir, base+filepath.Ext(input)))
+		st, err := os.Stat(filepath.Join(dir, base+movieExt(input)))
 		return err == nil && st.Size() == c.OutputSize
 	}
 	files, err := os.ReadDir(dir)

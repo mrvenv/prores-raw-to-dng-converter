@@ -18,6 +18,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 
+	"rawconv/internal/cdng"
 	"rawconv/internal/convert"
 	"rawconv/internal/disk"
 	"rawconv/internal/dng"
@@ -63,7 +64,7 @@ const (
 	appID               = "com.rawconv.app" // must match ID in FyneApp.toml
 	windowTitleFormat   = "ProRes Raw to DNG Converter %s"
 	lookingForFFmpeg    = "Looking for ffmpeg…"
-	dropHint            = "Drop ProRes RAW clips or folders here"
+	dropHint            = "Drop ProRes RAW clips, CinemaDNG folders or whole cards here"
 	addClipsLabel       = "Clips…"
 	addFolderLabel      = "Folder…"
 	removeLabel         = "Remove"
@@ -97,6 +98,7 @@ const (
 	clipFailedFormat    = statusError + ": %v"
 	clipDoneFormat      = "✓ %s → %s (%d frames in %s, %.1f fps)"
 	clipErrorFormat     = "ERROR %s: %v"
+	statusWrongFormat   = "choose ProRes RAW to convert it"
 	statusSkipped       = "already converted"
 	finishedFormat      = "finished: %d of %d clips converted in %s"
 	skippedFormat       = ", %d already done"
@@ -359,6 +361,9 @@ func (u *ui) logf(format string, a ...any) {
 	})
 }
 
+// source reads the clips of the list.
+func (u *ui) source() media.Source { return cdng.Source{Movies: u.tools} }
+
 func (u *ui) detectFFmpeg() {
 	t, err := ffmpeg.Find(context.Background())
 	fyne.Do(func() {
@@ -527,7 +532,7 @@ func (u *ui) convertClip(ctx context.Context, c *clip, opt convert.Options, prog
 		u.update(c, state, part)
 		progress(part, state)
 	}
-	res, err := convert.Convert(ctx, u.tools, c.path, opt)
+	res, err := convert.Convert(ctx, u.source(), c.path, opt)
 	if ctx.Err() == nil && !res.Skipped {
 		u.sendStatistics(telemetry.NewConversion(res, err, opt, time.Since(start)))
 	}

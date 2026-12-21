@@ -11,7 +11,7 @@ import (
 	"io"
 	"os"
 
-	"rawconv/internal/convert"
+	"rawconv/internal/color"
 	"rawconv/internal/prr"
 )
 
@@ -92,7 +92,7 @@ func main() {
 // the camera either, so BaselineExposure is before convert's adjustment for
 // the cameras Resolve brightens.
 func show(i int, off int64, h prr.Header) {
-	ci := convert.ColorFromHeader(h, convert.AutoColor{})
+	ci := color.FromHeader(h, color.Auto{})
 	fmt.Printf("frame %d @%d: vendor=%q v%d %dx%d crop(l%d r%d t%d b%d) bayer=%d range=%d black=%d white=%d\n",
 		i, off, h.Vendor, h.Version, h.Width, h.Height, h.CropLeft, h.CropRight, h.CropTop, h.CropBottom,
 		h.BayerPattern, h.SenselValueRange, h.BlackLevel(), h.WhiteLevel())

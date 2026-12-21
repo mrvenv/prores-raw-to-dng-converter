@@ -61,23 +61,21 @@ Open the pull request against `dev`. Before that:
 
 | Path | What it is |
 | --- | --- |
-| `main.go` | Desktop app (Fyne): UI text, running a conversion, progress |
-| `window.go` | Layout of the window and its panes |
-| `cliplist.go`, `estimate.go` | The clip list and the expected sizes |
-| `picker.go` | File and folder dialogs |
-| `preview.go` | The preview: first frame, split between original and compressed, zoom |
-| `pinch_*` | Zooming with the trackpad on macOS |
-| `screen_*.go` | Opening the window as large as the screen, per system |
-| `support.go`, `assets/` | The app's support strip and its animated logo |
-| `statistics.go` | Asking for consent and sending usage statistics |
+| `main.go` | Starts the desktop app |
+| `internal/gui` | The app (Fyne): `app.go` UI text and running a conversion, `window.go` the panes, `cliplist.go` and `estimate.go` the clip list and expected sizes, `picker.go` file dialogs, `preview.go` the preview, `support.go` the support strip, `statistics.go` consent to statistics |
+| `internal/gui/native` | What Fyne does not offer, per system: a window as large as the screen, trackpad pinches |
 | `cmd/rawconv-cli` | Command-line converter |
 | `cmd/prrinfo` | Debug tool: ProRes RAW frame headers and the DNG colour tags derived from them |
-| `internal/convert` | The pipeline; `format.go` output formats, `recompress.go` smaller ProRes RAW, `color.go` colour matrices and exposure, `exposure.go` exposure offsets per camera, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json`, `finished.go` skipping finished clips, `preview.go` and `render.go` the preview |
+| `internal/convert` | The pipeline; `sequence.go` and `framewriter.go` CinemaDNG output, `recompress.go` ProRes RAW output, `rawclip.go` where its frames come from, `format.go` output formats, `exposure.go` the exposure setting, `meta.go` camera metadata and `metadata.json`, `finished.go` skipping finished clips, `preview.go` and `render.go` the preview |
+| `internal/media` | What a clip is: `Probe`, and `Source`, which reads one |
+| `internal/color` | `color.go` a ProRes RAW header's colour as DNG tags, `header.go` the way back, `auto.go` measured white balance and exposure, `camera.go` exposure offsets per camera |
+| `internal/cdng` | A folder of DNG frames as a clip: a `media.Source`, its frames as ProRes RAW packets, and the movie made of them |
+| `internal/wav` | Reading PCM WAV files |
 | `internal/prr` | ProRes RAW frames (`prrf` packets): header, tiles, quantised coefficients in both directions, and an inverse DCT for the preview; ported from FFmpeg |
 | `internal/transrate` | Making ProRes RAW frames smaller: requantisation, rate-distortion optimisation, target sizes |
-| `internal/mov` | Copying a QuickTime file with other video samples |
+| `internal/mov` | Copying a QuickTime file with other video samples, and making one from nothing (`create.go`) |
 | `internal/testclip` | ProRes RAW packets and movies of noise for tests |
-| `internal/dng` | CinemaDNG writer; `tiles.go` lossless and curve modes, `dct.go` the Resolve modes, `restore.go` a frame as a reader gets it back |
+| `internal/dng` | CinemaDNG frames; `dng.go` the writer, `read.go` the reader, `tiles.go` lossless and curve modes, `dct.go` the Resolve modes, `restore.go` a frame as a reader gets it back |
 | `internal/disk` | Free space of a folder's disk, and recognising a full one |
 | `internal/telemetry` | What usage statistics hold, and sending them to Umami |
 | `internal/ljpeg` | Lossless JPEG (T.81 SOF3) codec |
@@ -112,14 +110,14 @@ what Resolve adds to some cameras, so it shows GH7 frames about 4 stops dark.
 
 Resolve treats some cameras differently. It recognises a Panasonic GH7 by the
 camera name in the DNG, decodes it to a log image and adds about 4 stops.
-`cameraExposureOffsets` (`exposure.go`) holds the stops to add per checked
+`cameraExposureOffsets` (`color/camera.go`) holds the stops to add per checked
 camera, -4 for the GH7; any other camera gets `standardExposureOffset`, 0. The
 user's `Options.ExposureOffset` is added on top. To check a new camera, convert a
 frame, change its camera name and open both in Resolve: if one is flat and the
 other is not, Resolve treats the camera specially and it needs an offset.
 
 When the first frame's header has no usable white balance or gain,
-`MeasureAuto` (`auto.go`) measures them from that frame's pixels once, for
+`color.Measure` (`color/auto.go`) measures them from that frame's pixels once, for
 the whole clip: white balance by grey world (the average colour, without
 clipped and near-black sensels, is neutral), exposure so the median green
 lands where it does on the checked clips (`autoMidGreyStops`), within 4
@@ -175,6 +173,15 @@ may pass 4 GB. The `standard` target also changes the codec tag to `aprn`. Its
 bitrate, `standardBitsPerSensel`, was measured on one GH7 clip. Fragmented files and
 clips that refer to other files are refused.
 
+**From CinemaDNG** (`internal/cdng`). A folder of DNG frames has no packets, so each
+frame is first encoded finely (`packetScale`, `prr.NewFrame`) and then goes the same
+way as a packet of a movie: `convert.rawClip` hides the difference. The size of the
+source is that of its files. `color.ToHeader` turns the DNG's colour tags back into a
+frame header, without the per-camera offset if rawconv wrote the DNG. `mov.Creator`
+makes the movie: video, a timecode track, and the folder's WAV as big-endian PCM in
+pieces of a second. The movie carries no camera name or other metadata yet, and the
+output has not been checked in DaVinci Resolve or Final Cut Pro.
+
 ## Preview
 
 `LoadPreview` reads the first frame, the one ratio modes are calibrated on.
@@ -216,7 +223,7 @@ macOS and Adobe show these frames black.
 ## Statistics
 
 After each conversion the desktop app sends one `conversion` event to the
-project's Umami server, if the user agreed (`statistics.go`; the answer is kept
+project's Umami server, if the user agreed (`internal/gui/statistics.go`; the answer is kept
 in the `statistics` preference). `telemetry.Conversion` is the whole list of what
 is sent, and [docs/PRIVACY.md](docs/PRIVACY.md) promises it to users: change both
 together. Never add anything that identifies a person or their footage; error

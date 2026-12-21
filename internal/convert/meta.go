@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"rawconv/internal/color"
 	"rawconv/internal/media"
 )
 
@@ -87,7 +88,7 @@ func (c CameraInfo) UniqueModel() string {
 // PublicModel is UniqueModel without a name the camera's owner may have
 // given it, which could identify them; a checked camera's name is a model.
 func (c CameraInfo) PublicModel() string {
-	if _, checked := cameraExposureOffsets[c.UniqueModel()]; c.Named && !checked {
+	if _, checked := color.CameraExposure(c.UniqueModel()); c.Named && !checked {
 		return c.Make
 	}
 	return c.UniqueModel()

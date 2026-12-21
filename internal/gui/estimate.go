@@ -37,7 +37,7 @@ func (u *ui) clipSize(c *clip) int64 {
 // the UI thread, holding u.mu.
 func (u *ui) isMeasuring(c *clip) bool {
 	_, tried := c.frameBytes[compressionByLabel(u.compression.Selected)]
-	return c.probe != nil && !tried && u.selectedFormat() == convert.FormatCinemaDNG
+	return c.convertible(convert.FormatCinemaDNG) && !tried && u.selectedFormat() == convert.FormatCinemaDNG
 }
 
 // updateEstimate shows the expected size of every clip and of the whole
@@ -105,20 +105,20 @@ func (u *ui) measureSizes() {
 	u.mu.Lock()
 	var todo []*clip
 	for _, c := range u.clips {
-		if _, tried := c.frameBytes[compression]; c.probe != nil && !tried {
+		if _, tried := c.frameBytes[compression]; c.convertible(convert.FormatCinemaDNG) && !tried {
 			todo = append(todo, c)
 		}
 	}
 	u.mu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	u.stopMeasuring = cancel
-	tools := u.tools
+	src := u.source()
 	go func() {
 		defer cancel()
 		u.measuring.Lock()
 		defer u.measuring.Unlock()
 		for _, c := range todo {
-			frameBytes, err := measureFrame(ctx, tools, c.path, compression)
+			frameBytes, err := measureFrame(ctx, src, c.path, compression)
 			if ctx.Err() != nil {
 				return
 			}

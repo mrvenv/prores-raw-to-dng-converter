@@ -17,6 +17,24 @@ import (
 	"rawconv/internal/media"
 )
 
+// Black level and value range of the frames in tests.
+const (
+	testBlack = 256
+	testRange = 4096
+)
+
+// greyFrame is a flat bayer_rggb16le frame of a grey under a coloured light.
+func greyFrame(width, height int) []byte {
+	light := [...]float64{0.1, 0.2, 0.16} // red, green, blue
+	var data []byte
+	for y := range height {
+		for x := range width {
+			data = binary.LittleEndian.AppendUint16(data, uint16(testBlack+light[x%cfaQuad+y%cfaQuad]*testRange))
+		}
+	}
+	return data
+}
+
 func TestOutputName(t *testing.T) {
 	for c, want := range map[dng.Compression]string{
 		dng.Uncompressed:   "camraw_none",
@@ -149,10 +167,10 @@ func TestConvertReportsShortFrame(t *testing.T) {
 func TestConvertMeasuresMissingColour(t *testing.T) {
 	const width, height = 16, 16
 	pkt := prrfPacket(width, height, testRange)
-	data, _ := bayerFrame(0.1, 0.2, 0.16, nil)
+	data := greyFrame(width, height)
 	src := newFakeSource(media.ProResRAWCodec)
 	src.packets.Reader = bytes.NewReader(pkt)
-	src.frames.Reader = bytes.NewReader(data[:width*height*bytesPerSensel])
+	src.frames.Reader = bytes.NewReader(data)
 	var log []string
 	res, err := Convert(context.Background(), src, "clip.mov", Options{
 		OutDir: t.TempDir(), Compression: dng.Uncompressed,

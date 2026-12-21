@@ -1,4 +1,4 @@
-package convert
+package color
 
 import (
 	"encoding/binary"
@@ -17,18 +17,18 @@ const gh7BaselineExposure = 3.02607
 const tolerance = 1e-4
 
 func TestBaselineExposureFromGain(t *testing.T) {
-	if got := ColorFromHeader(gh7Header, AutoColor{}).BaselineExposure; math.Abs(got-gh7BaselineExposure) > tolerance {
+	if got := FromHeader(gh7Header, Auto{}).BaselineExposure; math.Abs(got-gh7BaselineExposure) > tolerance {
 		t.Errorf("BaselineExposure %.5f, want %.5f", got, gh7BaselineExposure)
 	}
-	if got := ColorFromHeader(prr.Header{}, AutoColor{}).BaselineExposure; got != 0 {
+	if got := FromHeader(prr.Header{}, Auto{}).BaselineExposure; got != 0 {
 		t.Errorf("no gain, nothing measured: BaselineExposure %v, want 0", got)
 	}
 }
 
 // A header's own white balance and gain win over a measurement.
 func TestColorFromHeaderIgnoresAutoWhenHeaderHasValues(t *testing.T) {
-	auto := AutoColor{HasWB: true, WBRed: 5, WBBlue: 5, HasExposure: true, Exposure: 3}
-	ci := ColorFromHeader(gh7Header, auto)
+	auto := Auto{HasWB: true, WBRed: 5, WBBlue: 5, HasExposure: true, Exposure: 3}
+	ci := FromHeader(gh7Header, auto)
 	if ci.AutoWB || ci.AutoExposure {
 		t.Fatalf("AutoWB=%v AutoExposure=%v, want both false", ci.AutoWB, ci.AutoExposure)
 	}
@@ -38,8 +38,8 @@ func TestColorFromHeaderIgnoresAutoWhenHeaderHasValues(t *testing.T) {
 }
 
 func TestColorFromHeaderUsesAutoForMissingValues(t *testing.T) {
-	auto := AutoColor{HasWB: true, WBRed: 2, WBBlue: 1.25, HasExposure: true, Exposure: 1.5}
-	ci := ColorFromHeader(prr.Header{}, auto)
+	auto := Auto{HasWB: true, WBRed: 2, WBBlue: 1.25, HasExposure: true, Exposure: 1.5}
+	ci := FromHeader(prr.Header{}, auto)
 	if !ci.AutoWB || !ci.AutoExposure {
 		t.Fatalf("AutoWB=%v AutoExposure=%v, want both true", ci.AutoWB, ci.AutoExposure)
 	}
@@ -55,7 +55,7 @@ func TestColorFromHeaderUsesAutoForMissingValues(t *testing.T) {
 	}
 }
 
-// Synthetic frame geometry and levels for MeasureAuto.
+// Synthetic frame geometry and levels for Measure.
 const (
 	testWidth  = 64
 	testHeight = 32
@@ -68,9 +68,9 @@ const (
 // which are white.
 func bayerFrame(r, g, b float64, clipped func(qx, qy int) bool) ([]byte, prr.Header) {
 	h := prr.Header{Width: testWidth, Height: testHeight, SenselValueRange: testRange}
-	data := make([]byte, testWidth*testHeight*bytesPerSensel)
+	data := make([]byte, testWidth*testHeight*bytesPerSample)
 	put := func(x, y int, v float64) {
-		binary.LittleEndian.PutUint16(data[bytesPerSensel*(y*testWidth+x):], uint16(testBlack+v*testRange))
+		binary.LittleEndian.PutUint16(data[bytesPerSample*(y*testWidth+x):], uint16(testBlack+v*testRange))
 	}
 	for y := 0; y < testHeight; y += cfaQuad {
 		for x := 0; x < testWidth; x += cfaQuad {
@@ -94,7 +94,7 @@ func TestMeasureAuto(t *testing.T) {
 	data, h := bayerFrame(r, g, b, func(qx, qy int) bool {
 		return qx%(2*autoSampleStep) == autoSampleStep && qy%(2*autoSampleStep) == autoSampleStep
 	})
-	auto := MeasureAuto(data, h)
+	auto := Measure(data, h)
 	if !auto.HasWB || math.Abs(auto.WBRed-g/r) > 0.01 || math.Abs(auto.WBBlue-g/b) > 0.01 {
 		t.Errorf("WB %+v, want R=%.3f B=%.3f", auto, g/r, g/b)
 	}
@@ -107,7 +107,7 @@ func TestMeasureAuto(t *testing.T) {
 func TestMeasureAutoExposureBound(t *testing.T) {
 	const dim = 0.0005
 	data, h := bayerFrame(dim, dim, dim, nil)
-	auto := MeasureAuto(data, h)
+	auto := Measure(data, h)
 	if want := typicalExposure + maxAutoExposure; !auto.HasExposure || math.Abs(auto.Exposure-want) > tolerance {
 		t.Errorf("Exposure %+v, want the bound %.2f", auto, want)
 	}
@@ -115,14 +115,14 @@ func TestMeasureAutoExposureBound(t *testing.T) {
 
 func TestMeasureAutoBlackFrame(t *testing.T) {
 	data, h := bayerFrame(0, 0, 0, nil)
-	if auto := MeasureAuto(data, h); auto.HasWB || auto.HasExposure {
+	if auto := Measure(data, h); auto.HasWB || auto.HasExposure {
 		t.Errorf("black frame measured %+v, want nothing", auto)
 	}
 }
 
 func TestMeasureAutoShortBuffer(t *testing.T) {
 	data, h := bayerFrame(0.1, 0.2, 0.1, nil)
-	if auto := MeasureAuto(data[:len(data)/2], h); auto.HasWB || auto.HasExposure {
+	if auto := Measure(data[:len(data)/2], h); auto.HasWB || auto.HasExposure {
 		t.Errorf("short buffer measured %+v, want nothing", auto)
 	}
 }

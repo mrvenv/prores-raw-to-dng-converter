@@ -3,6 +3,11 @@ VERSION     := $(shell cat VERSION)
 VERSION_VAR := rawconv/internal/version.Version
 # Local builds are marked so they are never mistaken for a release.
 LDFLAGS     := -X=$(VERSION_VAR)=$(VERSION)-dev
+# Several cgo packages link the Objective-C library; Apple's linker warns
+# about every one after the first.
+ifeq ($(shell uname),Darwin)
+LDFLAGS     += -extldflags=-Wl,-no_warn_duplicate_libraries
+endif
 FFMPEG_DIR  := third_party/ffmpeg
 DIST_DIR    := dist
 
@@ -28,7 +33,7 @@ $(FFMPEG_DIR)/ffmpeg:
 
 test:
 	go vet ./...
-	go test ./...
+	go test -ldflags "$(LDFLAGS)" ./...
 
 # Static LGPL ffmpeg/ffprobe with only what rawconv needs, into $(FFMPEG_DIR).
 ffmpeg:

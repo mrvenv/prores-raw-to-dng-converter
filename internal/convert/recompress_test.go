@@ -84,7 +84,7 @@ func TestRecompress(t *testing.T) {
 			if got := fileSize(t, path) / fileSize(t, input); c.ratio > 0 && math.Abs(got-c.ratio) > tolerance*c.ratio {
 				t.Errorf("%.3f of the source, want %v", got, c.ratio)
 			}
-			clip, err := openClip(path)
+			clip, err := openMovie(path)
 			if err != nil {
 				t.Fatal(err)
 			}
