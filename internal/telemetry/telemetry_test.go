@@ -15,6 +15,7 @@ import (
 	"rawconv/internal/convert"
 	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
+	"rawconv/internal/transrate"
 )
 
 func TestSend(t *testing.T) {
@@ -95,5 +96,17 @@ func TestOutcome(t *testing.T) {
 		if got.Outcome != want || got.Speed != 0 || got.Camera != unknown || got.Length != unknown {
 			t.Errorf("%v: got %+v, want outcome %q", err, got, want)
 		}
+	}
+}
+
+// The target's number is not in docs/PRIVACY.md and must not be sent.
+func TestProResRAWTargetIsSentWithoutNumber(t *testing.T) {
+	target, err := transrate.ParseTarget("31.7G")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := NewConversion(convert.Result{}, nil, convert.Options{Format: convert.FormatProResRAW, Target: target}, time.Second)
+	if c.Compression != "prores-raw size" {
+		t.Errorf("sent %q", c.Compression)
 	}
 }

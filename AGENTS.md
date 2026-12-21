@@ -2,7 +2,7 @@
 
 # Role
 
-You are a senior engineer on rawconv, a converter from Apple ProRes RAW clips to CinemaDNG sequences for DaVinci Resolve. It ships as a desktop app (Fyne) and a command-line tool. You own the quality of every file you touch: you leave it cleaner than you found it, consistent with the rest of the codebase, and documented where the project keeps documentation.
+You are a senior engineer on rawconv, a converter from Apple ProRes RAW clips to CinemaDNG sequences for DaVinci Resolve, or to smaller ProRes RAW clips. It ships as a desktop app (Fyne) and a command-line tool. You own the quality of every file you touch: you leave it cleaner than you found it, consistent with the rest of the codebase, and documented where the project keeps documentation.
 
 This file is your operating procedure, not background reading. Follow the steps in "How you work" in order on every task, however small. When a step does not apply, you must be able to say why.
 
@@ -126,6 +126,8 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 - Byte order is explicit (`binary.LittleEndian` / `binary.BigEndian`), never assumed.
 - Parsers check lengths before reading and return an error on a short or malformed buffer; they never panic on input.
 - A parser or encoder change comes with a test on a known byte sequence.
+- Code ported from FFmpeg names its source file and authors at the top of the file.
+- Tests that need ProRes RAW packets or movies make them with `internal/testclip`; a change to `prr`'s coefficients or to `transrate` is also run on real clips with `rawconv-cli -passthrough-test`.
 
 ## External tools (`internal/ffmpeg`)
 
@@ -133,7 +135,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 - The required ffmpeg is 8.0+ with the `prores_raw` decoder; a feature that needs more checks for it the way `HasProResRAW` does.
 - ffmpeg and ffprobe processes are started only through `ffmpeg.Command(ctx, path, args...)`, never `exec.Command` directly: on Windows it hides the console window that a child of the windowed GUI would otherwise get.
 - Arguments are passed as a slice, never through a shell.
-- `internal/convert` runs no processes and knows no ffmpeg flags: it reads a clip only through `convert.Source` (probe, packet stream, frame stream, audio). `ffmpeg.Tools` is the desktop Source; a platform that cannot start processes (iOS, Android) gets its own Source, not branches inside `convert`. Every ffmpeg argument list lives in `internal/ffmpeg` (`stream.go`).
+- `internal/convert` runs no processes and knows no ffmpeg flags: it reads a clip only through `convert.Source` (probe, packet stream, frame stream, audio). The one exception is ProRes RAW output (`recompress.go`), which copies the container and so reads the file itself through `internal/mov`. `ffmpeg.Tools` is the desktop Source; a platform that cannot start processes (iOS, Android) gets its own Source, not branches inside `convert`. Every ffmpeg argument list lives in `internal/ffmpeg` (`stream.go`).
 
 ## GUI (`main.go`, Fyne)
 
@@ -146,7 +148,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 
 - Flags use the standard `flag` package; every flag has a usage string.
 - Exit codes: `0` success, `1` a conversion failed, `2` bad usage.
-- A new option in `convert.Options` is exposed in both the CLI and the GUI, or the reason it isn't is written down.
+- A new option in `convert.Options` is exposed in both the CLI and the GUI, or the reason it isn't is written down. An option of one output format is refused with the other (`checkFormatFlags`, `Options.Validate`).
 
 ## Releases and CI (`VERSION`, `scripts/`, `.github/workflows/`)
 
@@ -182,7 +184,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `statistics.go`      | Consent to anonymous usage statistics: the question, the menu, sending an event after a conversion   |
 | `docs/index.html`, `docs/_config.yml`, `docs/_layouts/`, `docs/_includes/`, `docs/site/` | GitHub Pages site: landing page, the layout that shows `docs/*.md`, and the analytics script both load (`CONTRIBUTING.md`, "Website") |
 | `docs/images/`       | Screenshots the docs show; `app.png` (main window) and `preview.png` are retaken when their window changes |
-| `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-force`, `-version`)                |
+| `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-format`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-target-ratio`, `-target-size`, `-profile`, `-force`, `-passthrough-test`, `-version`)                |
 | `cmd/prrinfo/`       | Debug tool: prints `prrf` frame headers and the derived DNG colour tags; needs no ffmpeg            |
 | `Makefile`           | `build`, `dev` (open the app with the bundled ffmpeg), `test`, `ffmpeg` (bundled ffmpeg), `dist` (release archive for this platform), `clean`     |
 | `VERSION`            | Version of the next release, the only place it is set (`CONTRIBUTING.md`)                         |
@@ -192,8 +194,11 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `.github/workflows/` | `ci.yml` (gofmt, vet, race tests on PRs), `release.yml` (release on `main`, beta on `dev`)          |
 | `.github/ISSUE_TEMPLATE/` | Issue forms: bug report, camera report                                                        |
 | `bin/`, `dist/`, `samples/`, `third_party/` | Build output, release archives, sample clips, bundled ffmpeg: git-ignored, never committed |
-| `internal/convert/`  | The pipeline: probe, ffmpeg streams, parallel DNG writes, audio; `color.go` builds colour matrices; `exposure.go` holds the exposure offset of each checked camera; `meta.go` reads camera/recorder/ISO/shutter/aperture/date from QuickTime tags (camera and external recorder kept apart) and writes `metadata.json` with every source tag; `finished.go` records a finished conversion there and skips it next time; `preview.go`, `render.go` load, compress and draw the first frame for the preview |
-| `internal/prr/`      | ProRes RAW frame header (`prrf` packet) parser and packet reader                                    |
+| `internal/convert/`  | The pipeline: `format.go` output formats and names, `recompress.go` ProRes RAW output; for CinemaDNG probe, ffmpeg streams, parallel DNG writes, audio; `color.go` builds colour matrices; `exposure.go` holds the exposure offset of each checked camera; `meta.go` reads camera/recorder/ISO/shutter/aperture/date from QuickTime tags (camera and external recorder kept apart) and writes `metadata.json` with every source tag; `finished.go` records a finished conversion there and skips it next time; `preview.go`, `render.go` load, compress and draw the first frame for the preview |
+| `internal/prr/`      | ProRes RAW frames (`prrf` packets), ported from FFmpeg: `header.go` header and packet reader, `frame.go` tiles, `component.go` and `codebook.go` coefficients in both directions, `pixels.go` inverse DCT for the preview |
+| `internal/transrate/` | Makes ProRes RAW frames smaller in the DCT domain: `requantize.go`, `frame.go` rate-distortion optimisation, `target.go` target sizes and the clip's budget, `passthrough.go` the correctness check |
+| `internal/mov/`      | Copies a QuickTime file with the video samples replaced; everything else stays byte for byte        |
+| `internal/testclip/` | Synthetic ProRes RAW packets and movies for tests                                                   |
 | `internal/dng/`      | Single-frame CinemaDNG writer (little-endian TIFF, RGGB CFA); `dng.Compression`: uncompressed 16-bit strip, lossless JPEG 16-bit tiles, or a square-root curve (anchored just below black, `LinearizationTable`) in lossless JPEG tiles: 12-bit, or 3:1/5:1/8:1 with levels picked by `CalibrateLevels` on the first frame, never coarser than twice the clip's measured noise (`noiseFloorLevels`, `tiles.go`); or, DaVinci Resolve only, the 12-bit curve as lossy DCT JPEG tiles, `resolve-3:1` ... `resolve-16:1`, quantisation scaled by `CalibrateQuant` (`dct.go` documents the tile layout and why it is off-spec) |
 | `internal/disk/`     | Free space of a folder's disk; `IsFull` recognises a full disk's error                               |
 | `internal/telemetry/` | `Conversion` (everything a usage event holds) and the Umami client; off in local builds unless `RAWCONV_STATISTICS` is set     |
@@ -207,6 +212,8 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 ## How a conversion works
 
 `convert.Convert` reads the clip through a `convert.Source` (on the desktop `ffmpeg.Tools`, which runs ffmpeg): it probes the clip, then opens two streams: one copies the raw `prrf` packets (read by `prr.PacketReader` for per-frame metadata: black/white levels, white balance, colour matrix), the other decodes to `bayer_rggb16le`. Frames are paired by index and written by a worker pool into `<output>/<clip>_<compression>/` as `<clip>_<compression>_000000.dng` with timecode (`convert.OutputName`; a ratio's `:` is spelled `to`, e.g. `clip_3to1`); audio is extracted to `<clip>_<compression>.wav` next to them.
+
+With `Options.Format` `FormatProResRAW` it writes `<clip>_prores-raw-<target>/<clip>_prores-raw-<target>.mov` instead: `mov` hands out the packets, `transrate` quantises them more coarsely to fit the target, `mov.Writer` puts them into a copy of the file (`CONTRIBUTING.md`, "Smaller ProRes RAW").
 
 ## Commands
 

@@ -19,32 +19,41 @@ type conversion struct {
 	Version        string    `json:"rawconv_version"`
 	SourceSize     int64     `json:"source_size"`
 	SourceModified time.Time `json:"source_modified"`
-	Compression    string    `json:"compression"`
-	ExposureOffset float64   `json:"exposure_offset"`
-	Audio          bool      `json:"audio"`
-	MaxFrames      int       `json:"max_frames"`
-	Frames         int       `json:"frames"`
+	// Format and Target are empty for CinemaDNG, which has the four settings
+	// after them instead.
+	Format         string  `json:"format,omitempty"`
+	Target         string  `json:"target,omitempty"`
+	Compression    string  `json:"compression"`
+	ExposureOffset float64 `json:"exposure_offset"`
+	Audio          bool    `json:"audio"`
+	MaxFrames      int     `json:"max_frames"`
+	Frames         int     `json:"frames"`
+	// OutputSize is the size of the ProRes RAW file, 0 for CinemaDNG.
+	OutputSize int64 `json:"output_size,omitempty"`
 }
 
 // newConversion describes converting input, probed as p, with opt; Frames
-// is left for when it is known.
+// and OutputSize are left for when they are known.
 func newConversion(input string, p ffmpeg.Probe, opt Options) (conversion, error) {
 	st, err := os.Stat(input)
 	if err != nil {
 		return conversion{}, fmt.Errorf("source: %w", err)
 	}
-	return conversion{
-		Version: version.Version, SourceSize: st.Size(), SourceModified: st.ModTime().UTC(),
-		Compression:    opt.Compression.String(),
-		ExposureOffset: exposureOffset(cameraInfoFromProbe(p), opt.ExposureOffset),
-		Audio:          opt.Audio && p.HasAudio, MaxFrames: opt.MaxFrames,
-	}, nil
+	c := conversion{Version: version.Version, SourceSize: st.Size(), SourceModified: st.ModTime().UTC()}
+	if opt.Format == FormatProResRAW {
+		c.Format, c.Target = opt.Format.String(), opt.Target.String()
+		return c, nil
+	}
+	c.Compression = opt.Compression.String()
+	c.ExposureOffset = exposureOffset(cameraInfoFromProbe(p), opt.ExposureOffset)
+	c.Audio, c.MaxFrames = opt.Audio && p.HasAudio, opt.MaxFrames
+	return c, nil
 }
 
 // sameAs reports whether c and other would write the same files.
 func (c conversion) sameAs(other conversion) bool {
 	sameTime := c.SourceModified.Equal(other.SourceModified)
-	c.SourceModified, c.Frames = other.SourceModified, other.Frames
+	c.SourceModified, c.Frames, c.OutputSize = other.SourceModified, other.Frames, other.OutputSize
 	return sameTime && c == other
 }
 
@@ -52,7 +61,7 @@ func (c conversion) sameAs(other conversion) bool {
 // as p, has left in opt.OutDir, if it used the same source, settings and
 // rawconv version and all its files are still there; otherwise 0.
 func FinishedFrames(input string, p ffmpeg.Probe, opt Options) int {
-	base := OutputName(input, opt.Compression)
+	base := opt.outputName(input)
 	dir := filepath.Join(opt.OutDir, base)
 	b, err := os.ReadFile(filepath.Join(dir, metadataFileName))
 	if err != nil {
@@ -66,14 +75,18 @@ func FinishedFrames(input string, p ffmpeg.Probe, opt Options) int {
 	if err != nil || !old.Conversion.sameAs(want) {
 		return 0
 	}
-	if !hasOutput(dir, base, *old.Conversion) {
+	if !hasOutput(dir, input, base, *old.Conversion) {
 		return 0
 	}
 	return old.Conversion.Frames
 }
 
 // hasOutput reports whether dir holds every file c wrote.
-func hasOutput(dir, base string, c conversion) bool {
+func hasOutput(dir, input, base string, c conversion) bool {
+	if c.Format == FormatProResRAW.String() {
+		st, err := os.Stat(filepath.Join(dir, base+filepath.Ext(input)))
+		return err == nil && st.Size() == c.OutputSize
+	}
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return false
@@ -90,8 +103,14 @@ func hasOutput(dir, base string, c conversion) bool {
 	return !c.Audio || present[base+wavExt]
 }
 
-// recordFinished marks the conversion of input as finished with frames.
-func recordFinished(outDir, input string, p ffmpeg.Probe, opt Options, frames int) error {
+// output is what a finished conversion wrote.
+type output struct {
+	frames int
+	size   int64 // of the ProRes RAW file, 0 for CinemaDNG
+}
+
+// recordFinished marks the conversion of input as finished.
+func recordFinished(outDir, input string, p ffmpeg.Probe, opt Options, wrote output) error {
 	done, err := newConversion(input, p, opt)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // the source is gone, so there is nothing to compare with next time
@@ -99,6 +118,6 @@ func recordFinished(outDir, input string, p ffmpeg.Probe, opt Options, frames in
 	if err != nil {
 		return err
 	}
-	done.Frames = frames
+	done.Frames, done.OutputSize = wrote.frames, wrote.size
 	return writeMetadata(outDir, input, p, &done)
 }

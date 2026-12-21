@@ -27,6 +27,9 @@ rawconv-cli -o ~/Movies/CinemaDNG clip.mov
 # Every clip in a folder, as small files for Resolve
 rawconv-cli -compression resolve-8:1 -o out /Volumes/CARD/*.mov
 
+# The same clip as ProRes RAW, half the size
+rawconv-cli -format prores-raw -target-ratio 0.5 -o out clip.mov
+
 # Try a setting on the first 48 frames, without audio
 rawconv-cli -frames 48 -audio=false -o test clip.mov
 ```
@@ -38,13 +41,34 @@ Flags go before the clips.
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-o <folder>` | current folder | Output folder |
+| `-format <format>` | `dng` | `dng` for CinemaDNG, `prores-raw` for [smaller ProRes RAW](USAGE.md#smaller-prores-raw) |
 | `-compression <mode>` | `12bit` | `none`, `lossless`, `12bit`, `3:1`, `5:1`, `8:1`, `resolve-3:1`, `resolve-5:1`, `resolve-8:1`, `resolve-12:1` or `resolve-16:1`; see [Compression](COMPRESSION.md) |
 | `-exposure <stops>` | `0` | Make clips brighter (`1.5`) or darker (`-1`) than the automatic exposure, from -5 to 5 stops; see [Exposure](USAGE.md#exposure) |
 | `-frames <n>` | all | Convert only the first `n` frames |
 | `-force` | off | Convert again even if the clip is already converted with the same settings; without it such clips are [skipped](USAGE.md#convert-again) |
 | `-audio=false` | audio on | Do not save the audio |
-| `-j <n>` | automatic | How many frames to write in parallel |
+| `-j <n>` | automatic | How much to work on in parallel: frames for `dng`, parts of frames for `prores-raw` |
 | `-version` | | Print the version and exit |
+
+`-compression`, `-exposure`, `-frames` and `-audio` are for `dng` only.
+
+### ProRes RAW size
+
+With `-format prores-raw`, give at most one of these. Without any, each clip becomes
+half its size.
+
+| Flag | Meaning |
+| --- | --- |
+| `-target-ratio <part>` | Size of each clip as a part of the source, over 0 and up to 1: `0.5` is half |
+| `-target-size <size>` | Size of each clip: `30G`, `800M`; decimal units, as drive makers count |
+| `-profile standard` | The usual bitrate of ProRes RAW that is not HQ |
+
+### Testing
+
+`-passthrough-test` writes nothing. It takes every frame of the clips apart, puts it
+together again and checks that no value changed. Run it on a clip from a camera that
+is new to you before you trust the ProRes RAW output, and
+[report](https://github.com/mrvenv/prores-raw-to-dng-converter/issues) a failure.
 
 ## Output
 
@@ -64,4 +88,4 @@ While it works, the tool shows frames done, speed, time so far and time left:
 | --- | --- |
 | `0` | Every clip was converted or already done |
 | `1` | At least one clip failed (the others were still converted), or ffmpeg was not found |
-| `2` | Wrong usage: unknown flag or compression, or no clips given |
+| `2` | Wrong usage: an unknown flag or value, flags that do not go together, or no clips given |

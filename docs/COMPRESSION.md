@@ -8,6 +8,9 @@ ordinary modes can be easy to see in fine detail and grain. Use them when small
 files matter more than detail, and compare them on your own clip first in the
 app's [Preview](USAGE.md#preview).
 
+This page is about CinemaDNG. To keep a clip as ProRes RAW, see
+[Smaller ProRes RAW](USAGE.md#smaller-prores-raw).
+
 ## All modes
 
 | In the app | On the command line | Opens in | Quality | 5.7K frame |

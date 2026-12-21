@@ -71,7 +71,7 @@ func NewConversion(res convert.Result, err error, opt convert.Options, elapsed t
 		Version: version.Version, System: runtime.GOOS + "/" + runtime.GOARCH,
 		Camera: orUnknown(res.Camera.PublicModel()), Recorder: orUnknown(res.Camera.Recorder),
 		Resolution: unknown, FPS: round(res.Probe.FPS(), fpsPrecision), Length: lengthRange(res.Probe),
-		Compression: opt.Compression.String(), ExposureOffset: opt.ExposureOffset,
+		Compression: compression(opt), ExposureOffset: opt.ExposureOffset,
 		Outcome: outcome(err),
 	}
 	if res.Probe.Width > 0 {
@@ -81,6 +81,15 @@ func NewConversion(res convert.Result, err error, opt convert.Options, elapsed t
 		c.Speed = round(float64(res.Frames)/elapsed.Seconds(), speedPrecision)
 	}
 	return c
+}
+
+// compression is the DNG compression, or "prores-raw" with the kind of
+// target; its number could point to a particular clip.
+func compression(opt convert.Options) string {
+	if opt.Format == convert.FormatProResRAW {
+		return opt.Format.String() + " " + opt.Target.Kind()
+	}
+	return opt.Compression.String()
 }
 
 func outcome(err error) string {

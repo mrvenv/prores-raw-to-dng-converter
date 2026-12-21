@@ -31,6 +31,8 @@ Resolve's Camera Raw panel.
   included, so there is nothing else to install.
 - **You choose the size.** From a bit-exact copy to about 16:1. The default
   opens in any software that reads CinemaDNG.
+- **Or stay in ProRes RAW.** [Make a clip smaller](docs/USAGE.md#smaller-prores-raw),
+  for example half its size, and keep its audio, timecode and metadata.
 - **Colour from the clip.** No camera profiles to find or install.
 - **Nothing lost on the way.** Timecode, frame rate, audio, camera, ISO and
   aperture are kept when the clip has them, and the source's own tags are saved
@@ -139,6 +141,9 @@ Copyright © 2026 tsofindavid. Released under the
 [GNU General Public License v3.0](LICENSE): use, change and share it freely. If
 you distribute a version of it, modified or not, its source code must be
 available under the same license.
+
+The code that reads and writes ProRes RAW frames is based on FFmpeg's decoder by Paul B
+Mahol and Lynne (LGPL 2.1 or later).
 
 Release archives include FFmpeg as separate programs under the LGPL 2.1. The
 app is built with [Fyne](https://fyne.io) (BSD 3-Clause).

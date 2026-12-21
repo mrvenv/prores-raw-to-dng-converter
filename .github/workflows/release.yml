@@ -192,6 +192,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev
 
+      # check runs the race detector on Linux only; every released platform
+      # must pass the tests itself.
+      - name: Test
+        run: go test ./...
+
       - name: Restore ffmpeg
         id: ffmpeg-cache
         uses: actions/cache@v4

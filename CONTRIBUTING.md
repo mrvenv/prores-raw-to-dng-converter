@@ -12,6 +12,7 @@ The rest of this file is for working on the code. The coding rules are in
 - [Sending a change](#sending-a-change)
 - [Layout](#layout)
 - [How a conversion works](#how-a-conversion-works)
+- [Smaller ProRes RAW](#smaller-prores-raw)
 - [Compression internals](#compression-internals)
 - [Statistics](#statistics)
 - [Website](#website)
@@ -66,8 +67,11 @@ Open the pull request against `dev`. Before that:
 | `statistics.go` | Asking for consent and sending usage statistics |
 | `cmd/rawconv-cli` | Command-line converter |
 | `cmd/prrinfo` | Debug tool: ProRes RAW frame headers and the DNG colour tags derived from them |
-| `internal/convert` | The pipeline; `color.go` colour matrices and exposure, `exposure.go` exposure offsets per camera, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json`, `finished.go` skipping finished clips, `preview.go` and `render.go` the preview |
-| `internal/prr` | ProRes RAW frame header (`prrf` packet) parser |
+| `internal/convert` | The pipeline; `format.go` output formats, `recompress.go` smaller ProRes RAW, `color.go` colour matrices and exposure, `exposure.go` exposure offsets per camera, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json`, `finished.go` skipping finished clips, `preview.go` and `render.go` the preview |
+| `internal/prr` | ProRes RAW frames (`prrf` packets): header, tiles, quantised coefficients in both directions, and an inverse DCT for the preview; ported from FFmpeg |
+| `internal/transrate` | Making ProRes RAW frames smaller: requantisation, rate-distortion optimisation, target sizes |
+| `internal/mov` | Copying a QuickTime file with other video samples |
+| `internal/testclip` | ProRes RAW packets and movies of noise for tests |
 | `internal/dng` | CinemaDNG writer; `tiles.go` lossless and curve modes, `dct.go` the Resolve modes, `restore.go` a frame as a reader gets it back |
 | `internal/disk` | Free space of a folder's disk, and recognising a full one |
 | `internal/telemetry` | What usage statistics hold, and sending them to Umami |
@@ -125,6 +129,46 @@ clip when that record matches and every file is there. The version is part of it
 so a release that changes the output converts again; `go run` builds all count as
 `dev`, so use `-force` while working on the pipeline.
 
+## Smaller ProRes RAW
+
+```
+clip.mov ──mov.Parse──▶ packets ──▶ transrate.Analyze ──▶ Fit ──▶ Encode ──▶ mov.Writer ──▶ clip_prores-raw-50pct.mov
+```
+
+With `FormatProResRAW`, `recompress` reads the file itself, not through a `Source`:
+it copies the container byte for byte. No sensels are decoded. Each tile's coefficients are
+read, quantised more coarsely (a larger `Scale` in the tile header) and coded with
+the same codebooks.
+
+**Rate control** (`transrate/frame.go`). Every tile is measured at a ladder of
+scales: its exact size, and the squared error of its dequantised coefficients. `Fit`
+picks the scale that minimises `D + λR` in each tile and searches for the `λ` whose
+frame fits the budget. To save time, one tile in eight is measured at all scales and the
+rest only at those picked near that `λ`; if that cannot reach the budget, all are
+measured. `Budget` gives each frame a share in proportion to its source size and
+spreads what earlier frames left over. Sizes are settled in frame order, so the file
+does not depend on timing or the number of cores.
+
+**Bitstream** (`internal/prr`). Coding a GH7 clip's own coefficients again gives the
+same bytes; Atomos recorders end about 4% of tiles with a spare code, so there only
+the coefficients match. Two things to know:
+
+- After the last non-zero coefficient the stream just stops, and zeros pad the byte.
+  FFmpeg 9.0.2 reads that padding as extra coefficients of +1, so its picture differs
+  from ours in a few blocks. We end tiles as cameras do.
+- FFmpeg's C decoder adds 1 to every DC coefficient, its shader does not. We
+  requantise DC without it: Apple's own render of a clip and its half-size copy
+  have the same mean colour within 0.15 of 255 levels.
+
+`rawconv-cli -passthrough-test` checks a real clip: every coefficient must survive
+requantisation to its own scale.
+
+**Container** (`internal/mov`). Everything but the video samples is copied and all
+chunk offsets are moved along; `stsz` is rewritten, `stco` becomes `co64` when the file
+may pass 4 GB. The `standard` target also changes the codec tag to `aprn`. Its
+bitrate, `standardBitsPerSensel`, was measured on one GH7 clip. Fragmented files and
+clips that refer to other files are refused.
+
 ## Preview
 
 `LoadPreview` reads the first frame, the one ratio modes are calibrated on.
@@ -134,7 +178,8 @@ visible part: averaged CFA quads when zoomed out, bilinear demosaicing at 100% a
 more, then the header's matrix, white balance and `log2(gain)` to sRGB. Midtones
 match Apple's own thumbnail within 0.2 stops on the GH7 and Sony samples.
 Highlights above display white are compressed, not cut off (`shoulder`), so white
-means the sensor clipped. The per-camera exposure offset is left out, because it
+means the sensor clipped. For ProRes RAW `RestoreProResRAW` recompresses the packet and
+decodes it with `prr`'s own inverse DCT, which gives the same sensels as FFmpeg. The per-camera exposure offset is left out, because it
 only makes up for what Resolve adds.
 
 ## Compression internals
@@ -306,4 +351,4 @@ and `mingw-w64-x86_64-gcc` installed.
 | `scripts/code-changed.sh` | Tells whether there is anything new to release |
 | `scripts/package.sh` | Builds the archive for the current platform |
 | `.github/workflows/ci.yml` | gofmt, vet, `go test -race` on PRs and before every release |
-| `.github/workflows/release.yml` | Version, build matrix, GitHub release |
+| `.github/workflows/release.yml` | Version, build matrix with tests on every platform, GitHub release |

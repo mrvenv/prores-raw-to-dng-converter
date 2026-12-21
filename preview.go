@@ -19,6 +19,7 @@ import (
 
 	"rawconv/internal/convert"
 	"rawconv/internal/dng"
+	"rawconv/internal/transrate"
 )
 
 // Preview window sizes.
@@ -46,6 +47,7 @@ const (
 	previewSizeFormat  = "%s, %.1f MB a frame"
 	previewErrorFormat = "cannot preview: %v"
 	previewLimited     = " (limited by noise)"
+	previewCoarsest    = " (cannot get smaller)"
 	previewNote        = "First frame. Colours are close to the result, but DaVinci Resolve may show them differently."
 	zoomLabel          = "Zoom:"
 	bytesPerMB         = 1e6
@@ -73,13 +75,18 @@ type previewWindow struct {
 	view        *previewView
 	compression *widget.Select
 	exposure    *widget.Select
-	result      *widget.Label
-	note        *widget.Label
+	target      *widget.SelectEntry
+	// dngSettings or rawSettings show, as in the main window.
+	dngSettings, rawSettings *fyne.Container
+	result                   *widget.Label
+	note                     *widget.Label
 
 	preview *convert.Preview // nil until loaded
 	cancel  context.CancelFunc
-	// calculated is the compression label last passed to calculate.
-	calculated string
+	// calculated is the setting last passed to calculate, and stop ends
+	// that calculation.
+	calculated previewSetting
+	stop       context.CancelFunc
 	// latest numbers the compression requests; a result of an older one is
 	// dropped. calculating lets one run at a time, as each takes every core
 	// and a few hundred megabytes.
@@ -88,6 +95,43 @@ type previewWindow struct {
 	// work counts the running calculations. The window does not wait for
 	// them when it closes: they end by themselves and their result is dropped.
 	work sync.WaitGroup
+}
+
+// previewSetting is what decides how the right side looks.
+type previewSetting struct {
+	format      convert.Format
+	compression dng.Compression  // for CinemaDNG
+	target      transrate.Target // for ProRes RAW
+}
+
+// restore is what the setting leaves of the frame.
+func (s previewSetting) restore(ctx context.Context, p *convert.Preview) (convert.RestoredFrame, error) {
+	if s.format == convert.FormatProResRAW {
+		return p.RestoreProResRAW(ctx, s.target)
+	}
+	return p.Restore(s.compression)
+}
+
+func (s previewSetting) label() string {
+	if s.format == convert.FormatProResRAW {
+		return s.target.String()
+	}
+	return s.compression.Label()
+}
+
+// limitedNote says why the frame is larger than asked for.
+func (s previewSetting) limitedNote() string {
+	if s.format == convert.FormatProResRAW {
+		return previewCoarsest
+	}
+	return previewLimited
+}
+
+// previewSetting is the main window's choice. The error is about the size
+// typed for ProRes RAW.
+func (u *ui) previewSetting() (previewSetting, error) {
+	opt, err := u.options("")
+	return previewSetting{opt.Format, opt.Compression, opt.Target}, err
 }
 
 // openPreview shows the first frame of the clip at path, replacing the
@@ -117,11 +161,22 @@ func (u *ui) openPreview(path string) {
 func newPreviewWindow(u *ui, path string, cancel context.CancelFunc) *previewWindow {
 	p := &previewWindow{
 		u: u, win: u.app.NewWindow(fmt.Sprintf(previewTitleFormat, filepath.Base(path))),
-		view: newPreviewView(), result: widget.NewLabel(""), note: widget.NewLabel(previewLoading), cancel: cancel,
+		calculated: previewSetting{format: noFormat},
+		view:       newPreviewView(), result: widget.NewLabel(""), note: widget.NewLabel(previewLoading), cancel: cancel,
 	}
 	p.note.Truncation = fyne.TextTruncateEllipsis
 	p.compression = mirrorSelect(u.compression)
 	p.exposure = mirrorSelect(u.exposure)
+	p.target = widget.NewSelectEntry(targetPresets)
+	p.target.SetText(u.target.Text)
+	p.target.OnChanged = func(s string) {
+		if u.target.Text != s { // else the text came from the main window
+			u.target.SetText(s)
+		}
+	}
+	p.dngSettings = container.NewHBox(widget.NewLabel(compressionLabel), p.compression, widget.NewLabel(exposureLabel), p.exposure)
+	p.rawSettings = targetSettings(p.target)
+	showFor(u.selectedFormat(), p.dngSettings, p.rawSettings)
 
 	labels := make([]string, len(previewZooms))
 	for i, z := range previewZooms {
@@ -134,10 +189,8 @@ func newPreviewWindow(u *ui, path string, cancel context.CancelFunc) *previewWin
 		p.view.setZoom(previewZooms[i].zoom)
 	}
 
-	controls := container.NewHBox(
-		widget.NewLabel(compressionLabel), p.compression,
-		widget.NewLabel(exposureLabel), p.exposure,
-		layout.NewSpacer(), widget.NewLabel(zoomLabel), zoom)
+	controls := container.NewBorder(nil, nil, nil, container.NewHBox(widget.NewLabel(zoomLabel), zoom),
+		container.NewStack(p.dngSettings, p.rawSettings))
 	captions := container.NewHBox(widget.NewLabel(previewOriginal), layout.NewSpacer(), p.result)
 	p.win.SetContent(container.NewPadded(container.NewBorder(nil, container.NewVBox(captions, controls, p.note), nil, nil, p.view)))
 	p.win.Resize(fyne.NewSize(previewWidth, previewHeight))
@@ -161,7 +214,7 @@ func mirrorSelect(main *widget.Select) *widget.Select {
 
 func (p *previewWindow) closed() {
 	p.cancel()
-	p.latest.Add(1) // drops a running calculation's result
+	p.stopCalculating()
 	if p.u.preview == p {
 		p.u.preview = nil
 	}
@@ -184,51 +237,85 @@ func (p *previewWindow) follow() {
 	if p.compression.Selected != p.u.compression.Selected {
 		p.compression.SetSelected(p.u.compression.Selected)
 	}
-	if p.preview == nil {
-		return // loaded calls it again
-	}
-	if p.calculated != p.compression.Selected {
-		p.calculate()
-	}
 	if p.exposure.Selected != p.u.exposure.Selected {
 		p.exposure.SetSelected(p.u.exposure.Selected)
 	}
-	p.view.setExposure(exposureByLabel(p.exposure.Selected))
+	if p.target.Text != p.u.target.Text {
+		p.target.SetText(p.u.target.Text)
+	}
+	showFor(p.u.selectedFormat(), p.dngSettings, p.rawSettings)
+	if p.preview == nil {
+		return // loaded calls it again
+	}
+	setting, err := p.u.previewSetting()
+	if err != nil {
+		p.show(setting, convert.RestoredFrame{}, err)
+		return
+	}
+	if p.calculated != setting {
+		p.calculate(setting)
+	}
+	exposure := 0.0 // ProRes RAW keeps the clip's own
+	if setting.format == convert.FormatCinemaDNG {
+		exposure = exposureByLabel(p.exposure.Selected)
+	}
+	p.view.setExposure(exposure)
 }
 
 // calculate compresses the loaded frame in the background and shows the
 // result.
-func (p *previewWindow) calculate() {
-	p.calculated = p.compression.Selected
-	request := p.latest.Add(1)
-	preview, compression := p.preview, compressionByLabel(p.compression.Selected)
+func (p *previewWindow) calculate(setting previewSetting) {
+	p.stopCalculating()
+	ctx, cancel := context.WithCancel(context.Background())
+	p.calculated, p.stop = setting, cancel
+	request, preview := p.latest.Load(), p.preview
 	p.view.setRestored(nil)
 	p.result.SetText(previewCalculating)
 	p.work.Add(1)
 	go func() {
 		defer p.work.Done()
+		defer cancel()
 		p.calculating.Lock()
 		defer p.calculating.Unlock()
 		if p.latest.Load() != request {
 			return
 		}
-		restored, err := preview.Restore(compression)
+		restored, err := setting.restore(ctx, preview)
 		fyne.Do(func() {
-			if p.latest.Load() != request {
-				return
+			if p.latest.Load() == request {
+				p.show(setting, restored, err)
 			}
-			if err != nil {
-				p.result.SetText(fmt.Sprintf(previewErrorFormat, err))
-				return
-			}
-			text := fmt.Sprintf(previewSizeFormat, compression.Label(), float64(restored.Size)/bytesPerMB)
-			if restored.Limited {
-				text += previewLimited
-			}
-			p.result.SetText(text)
-			p.view.setRestored(&restored.Restored)
 		})
 	}()
+}
+
+// stopCalculating ends a running calculation or, where that is not
+// possible, drops its result.
+func (p *previewWindow) stopCalculating() {
+	p.latest.Add(1)
+	if p.stop != nil {
+		p.stop()
+	}
+	p.calculated = previewSetting{format: noFormat}
+}
+
+// noFormat is no convert.Format: nothing has been calculated.
+const noFormat convert.Format = -1
+
+// show shows what setting leaves of the frame, or why that is not known.
+func (p *previewWindow) show(setting previewSetting, restored convert.RestoredFrame, err error) {
+	if err != nil {
+		p.stopCalculating()
+		p.view.setRestored(nil)
+		p.result.SetText(fmt.Sprintf(previewErrorFormat, err))
+		return
+	}
+	text := fmt.Sprintf(previewSizeFormat, setting.label(), float64(restored.Size)/bytesPerMB)
+	if restored.Limited {
+		text += setting.limitedNote()
+	}
+	p.result.SetText(text)
+	p.view.setRestored(&restored.Restored)
 }
 
 // previewView draws the frame. Dragging moves the split, or, away from it,

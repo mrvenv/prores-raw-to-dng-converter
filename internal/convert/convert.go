@@ -1,4 +1,5 @@
-// Package convert turns a ProRes RAW clip into a CinemaDNG sequence.
+// Package convert turns a ProRes RAW clip into a CinemaDNG sequence, or into
+// a smaller ProRes RAW clip (recompress.go).
 package convert
 
 import (
@@ -21,6 +22,7 @@ import (
 	"rawconv/internal/ffmpeg"
 	"rawconv/internal/prr"
 	"rawconv/internal/timecode"
+	"rawconv/internal/transrate"
 )
 
 // Software is written into the DNG Software tag.
@@ -67,9 +69,14 @@ var _ Source = ffmpeg.Tools{}
 
 // Options controls a conversion.
 type Options struct {
-	OutDir    string
+	OutDir string
+	// Format is what to write. Audio, MaxFrames, Compression and
+	// ExposureOffset are for CinemaDNG only.
+	Format Format
+	// Target is the size to aim at with FormatProResRAW.
+	Target    transrate.Target
 	Audio     bool
-	Workers   int // parallel DNG writers; 0 = auto
+	Workers   int // parallel DNG writers, or tiles worked on; 0 = auto
 	MaxFrames int // 0 = all
 	// Compression selects how DNG frames are stored.
 	Compression dng.Compression
@@ -108,6 +115,8 @@ type Result struct {
 
 type job struct {
 	idx int
+	// pkt is the undecoded frame; only the preview keeps it.
+	pkt []byte
 	buf []byte
 	hdr prr.Header
 }
@@ -134,10 +143,10 @@ func OutputName(input string, c dng.Compression) string {
 	return clip + nameSeparator + strings.ReplaceAll(c.String(), ratioSeparator, pathRatioSeparator)
 }
 
-// Convert converts input into the CinemaDNG folder OutputName inside opt.OutDir.
+// Convert converts input into its own folder inside opt.OutDir.
 func Convert(ctx context.Context, src Source, input string, opt Options) (Result, error) {
 	var res Result
-	if err := ValidateExposureOffset(opt.ExposureOffset); err != nil {
+	if err := opt.Validate(); err != nil {
 		return res, err
 	}
 	probe, err := src.ProbeFile(ctx, input)
@@ -154,7 +163,7 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 		total = opt.MaxFrames
 	}
 
-	base := OutputName(input, opt.Compression)
+	base := opt.outputName(input)
 	outDir := filepath.Join(opt.OutDir, base)
 	if !opt.Force {
 		if n := FinishedFrames(input, probe, opt); n > 0 {
@@ -171,6 +180,10 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 		return res, fmt.Errorf("write metadata: %w", err)
 	}
 	opt.logf("%s", camera.Summary())
+	if opt.Format == FormatProResRAW {
+		err := recompress(ctx, input, opt, &res)
+		return res, err
+	}
 	opt.logf("%s", exposureSummary(camera, opt.ExposureOffset))
 
 	var tc *timecode.TC
@@ -340,7 +353,7 @@ readLoop:
 			return res, err
 		}
 	}
-	if err := recordFinished(outDir, input, probe, opt, res.Frames); err != nil {
+	if err := recordFinished(outDir, input, probe, opt, output{frames: res.Frames}); err != nil {
 		return res, fmt.Errorf("write metadata: %w", err)
 	}
 	return res, nil

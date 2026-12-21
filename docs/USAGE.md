@@ -1,6 +1,7 @@
 # Converting clips
 
-From ProRes RAW clips to CinemaDNG in DaVinci Resolve. If the app is not
+From ProRes RAW clips to CinemaDNG in DaVinci Resolve, or to
+[smaller ProRes RAW](#smaller-prores-raw). If the app is not
 installed yet, start with [Installation](INSTALLATION.md).
 
 ![The app window during a conversion](images/app.png)
@@ -15,15 +16,17 @@ sent unless you agree; [Privacy](PRIVACY.md) lists what that is.
    you can drop a whole card.
 2. **Choose the output folder.** The default is `Movies/CinemaDNG` in your home
    folder.
-3. **Choose the compression.** **12-bit** is a good default.
+3. **Choose the format.** **CinemaDNG** is the default and what the next steps are
+   about; the other one is [ProRes RAW (smaller)](#smaller-prores-raw).
+4. **Choose the compression.** **12-bit** is a good default.
    The **Resolve only** modes are smaller but visibly softer;
    [Compression](COMPRESSION.md) explains them all. **Total** below the
    menu shows how much space the whole list will take. The app measures it on the
    first frame of each clip, so it appears after a few seconds.
-4. **Keep or skip the audio** with **Extract audio (WAV)**.
-5. **Leave Exposure on Automatic**, unless clips from your camera came out
+5. **Keep or skip the audio** with **Extract audio (WAV)**.
+6. **Leave Exposure on Automatic**, unless clips from your camera came out
    too bright or too dark; see [Exposure](#exposure).
-6. **Press Convert.** Each clip has its own progress bar; the one below the
+7. **Press Convert.** Each clip has its own progress bar; the one below the
    estimate covers the whole list.
 
 If the output disk looks too small for the list, the app asks before it starts.
@@ -31,7 +34,29 @@ When the list is finished, you get a system notification; **Open** next to the
 output folder shows the result.
 
 **Cancel** stops the conversion and leaves the frames already written on disk.
-The app remembers the output folder and compression for next time.
+The app remembers the output folder, format, size and compression for next time.
+
+## Smaller ProRes RAW
+
+Choose **ProRes RAW (smaller)** as the format to keep a clip as ProRes RAW and make
+its file smaller, for example a 60 GB HQ clip about 30 GB. Type the **Size of each
+clip**, or pick one from the list:
+
+- **a part of the source**, such as `50%`;
+- **a size**, such as `30 GB`;
+- **`standard`**, the usual bitrate of ProRes RAW that is not HQ.
+
+The result is one `.mov` file with the same frame rate, audio, timecode and camera
+metadata. White balance and ISO stay adjustable, as in the source, but you need
+software that opens ProRes RAW: DaVinci Resolve 20.2 or later, or Final Cut Pro.
+
+The clip loses fine detail and grain, more the smaller it gets, and what is lost cannot be
+brought back. Look at [Preview](#preview) first, and keep the source until you have
+checked the result. Compression, Exposure and Extract audio do not apply to this format.
+
+There is a limit to how small a clip can get. If the size you ask for is below it, the
+app makes the clip as small as it can and says so in the log. A clip that is already
+small enough is copied without loss.
 
 ## Preview
 
@@ -88,6 +113,14 @@ Movies/CinemaDNG/
     └── metadata.json                 tags from the source clip
 ```
 
+A smaller ProRes RAW clip gets a folder too, with one file and its metadata:
+
+```
+A001_C003_prores-raw-50pct/
+├── A001_C003_prores-raw-50pct.mov
+└── metadata.json
+```
+
 `metadata.json` is for reference and tells the app the clip is finished; you do not
 need it to edit.
 
@@ -96,7 +129,7 @@ need it to edit.
 **Convert** skips clips that are already finished with the same settings, so after
 **Cancel** or a crash just press it again. A clip that stopped halfway starts over.
 
-- **Another compression** makes a new folder, so you can compare versions side
+- **Another format, size or compression** makes a new folder, so you can compare versions side
   by side.
 - **Another exposure, audio setting or app version** converts the clip again and
   overwrites the frames in the existing folder.
@@ -140,6 +173,8 @@ camera it was.
 | `warning: the clip has no exposure gain; using auto exposure` | Exposure was estimated from the first frame. Check **Exposure** in Resolve. |
 | `<clip>: already converted with these settings, skipped` | See [Convert again](#convert-again). |
 | `warning: the output disk has only … free` | The clip may not fit. Free some space or choose a smaller compression. |
+| `warning: … frames are larger than … allows` | ProRes RAW cannot get this small on this clip. The file is as small as possible. |
+| `warning: the clip is not larger than … already` | The clip is copied without loss. |
 | `ERROR <clip>: …` | This clip failed; the others still convert. Often the clip is not ProRes RAW, or the disk is full. |
 | `skip <path>: …` | This file or folder could not be read. |
 

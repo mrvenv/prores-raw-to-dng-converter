@@ -6,16 +6,19 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"runtime"
 
 	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
 	"rawconv/internal/prr"
+	"rawconv/internal/transrate"
 )
 
 // Preview is a clip's first frame, to look at before converting: the frame
 // ratio compressions are calibrated on. It does not change once loaded, so
 // its methods may run at the same time.
 type Preview struct {
+	input string
 	fw    frameWriter
 	first job
 	color ColorInfo
@@ -38,7 +41,7 @@ func LoadPreview(ctx context.Context, src Source, input string) (*Preview, error
 	fw.measureColor(first)
 	// The camera's own offset is left out: it makes up for what Resolve adds
 	// to that camera, and the preview adds nothing.
-	return &Preview{fw: fw, first: first, color: ColorFromHeader(first.hdr, fw.auto)}, nil
+	return &Preview{input: input, fw: fw, first: first, color: ColorFromHeader(first.hdr, fw.auto)}, nil
 }
 
 // readFirstFrame reads one packet and the frame decoded from it.
@@ -73,14 +76,15 @@ func readFrame(packets, decoded io.Reader) (job, error) {
 	if _, err := io.ReadFull(decoded, buf); err != nil {
 		return job{}, fmt.Errorf("decoding: %w", err)
 	}
-	return job{buf: buf, hdr: hdr}, nil
+	return job{pkt: pkt, buf: buf, hdr: hdr}, nil
 }
 
 // RestoredFrame is the frame as a compression leaves it.
 type RestoredFrame struct {
 	dng.Restored
-	// Limited: the clip's noise kept the compression from reaching its
-	// ratio, so the frame is larger than the mode's name says.
+	// Limited: the frame is larger than asked for. The clip's noise kept a
+	// DNG compression from reaching its ratio, or ProRes RAW has no coarser
+	// quantisation.
 	Limited bool
 }
 
@@ -93,6 +97,27 @@ func (p *Preview) Restore(c dng.Compression) (RestoredFrame, error) {
 	}
 	restored, err := dng.Restore(fw.frame(p.first))
 	return RestoredFrame{Restored: restored, Limited: fw.limited()}, err
+}
+
+// RestoreProResRAW compresses the frame as a conversion to ProRes RAW with
+// target t would, and returns what is left of it.
+func (p *Preview) RestoreProResRAW(ctx context.Context, t transrate.Target) (RestoredFrame, error) {
+	clip, err := openClip(p.input)
+	if err != nil {
+		return RestoredFrame{}, err
+	}
+	budget := transrate.NewBudget(t.VideoBudget(clip.describe(p.fw.probe)), clip.movie.VideoBytes())
+	if err := clip.Close(); err != nil {
+		return RestoredFrame{}, err
+	}
+	pool, share := transrate.NewPool(runtime.NumCPU()), budget.Share(len(p.first.pkt))
+	frame, err := transrate.Analyze(ctx, pool, p.first.pkt, share)
+	if err != nil {
+		return RestoredFrame{}, err
+	}
+	choice := frame.Fit(share)
+	data, err := frame.Restore(ctx, pool, choice)
+	return RestoredFrame{Restored: dng.Restored{Data: data, Size: choice.Size}, Limited: choice.Size > share}, err
 }
 
 // FrameBytes is about how many bytes the frame takes compressed with c.

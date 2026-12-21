@@ -1,5 +1,5 @@
 // Command rawconv is a desktop app that converts ProRes RAW clips into
-// CinemaDNG sequences for DaVinci Resolve.
+// CinemaDNG sequences for DaVinci Resolve, or into smaller ProRes RAW clips.
 package main
 
 import (
@@ -27,6 +27,7 @@ import (
 	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
 	"rawconv/internal/telemetry"
+	"rawconv/internal/transrate"
 	"rawconv/internal/version"
 )
 
@@ -34,6 +35,8 @@ import (
 const (
 	prefCompression = "compression" // the chosen dng.Compression, as its String
 	prefOutDir      = "outDir"
+	prefFormat      = "format"     // the chosen convert.Format, as its String
+	prefTarget      = "target"     // the size field, as typed
 	prefStatistics  = "statistics" // statisticsOn, statisticsOff, or "" before the user has answered
 )
 
@@ -43,6 +46,9 @@ const (
 	windowHeight    = 640
 	logRowsVisible  = 6
 	progressRefresh = 200 * time.Millisecond
+	// targetWidth is the width of the size field, which would otherwise be
+	// too narrow to read.
+	targetWidth = 150
 )
 
 // UI text.
@@ -60,6 +66,11 @@ const (
 	audioLabel        = "Extract audio (WAV)"
 	compressionLabel  = "Compression:"
 	exposureLabel     = "Exposure:"
+	formatLabel       = "Format:"
+	targetLabel       = "Size of each clip:"
+	targetHint        = "50% or 30 GB"
+	targetErrorTitle  = "Size of each clip"
+	targetErrorFormat = "%v.\n\nType a part of the source, such as 50%%, a size, such as 30 GB, or standard for the usual bitrate of ProRes RAW that is not HQ."
 	exposureAuto      = "Automatic"
 	exposureOneFormat = "%+.0f stop"
 	exposureFormat    = "%+.0f stops"
@@ -99,6 +110,30 @@ const (
 
 // clipExtensions are the containers ProRes RAW is recorded in.
 var clipExtensions = []string{".mov", ".mp4"}
+
+// targetPresets are the sizes offered for ProRes RAW; any other can be typed.
+var targetPresets = []string{"70%", defaultTarget, "35%", transrate.StandardName}
+
+const defaultTarget = "50%"
+
+func formatLabels() []string {
+	labels := make([]string, len(convert.Formats))
+	for i, f := range convert.Formats {
+		labels[i] = f.Label()
+	}
+	return labels
+}
+
+// formatByLabel maps a select label back to its format; unknown labels are
+// CinemaDNG.
+func formatByLabel(label string) convert.Format {
+	for _, f := range convert.Formats {
+		if f.Label() == label {
+			return f
+		}
+	}
+	return convert.FormatCinemaDNG
+}
 
 func compressionLabels() []string {
 	labels := make([]string, len(dng.Compressions))
@@ -172,6 +207,8 @@ type clip struct {
 	// probe is filled in the background once ffmpeg is found, for the size
 	// estimate; nil until then or when the clip cannot be read.
 	probe *ffmpeg.Probe
+	// sourceSize is the size of the file, known once probe is.
+	sourceSize int64
 	// frameBytes is the size of a frame per compression, measured in the
 	// background by measureSizes; 0 when it could not be measured.
 	frameBytes map[dng.Compression]int64
@@ -187,6 +224,13 @@ type ui struct {
 	// since the list's rows do not cover it.
 	hint   *widget.Label
 	outDir *widget.Entry
+	// format offers convert.Formats by Label. Below it show either
+	// dngSettings or rawSettings.
+	format                   *widget.Select
+	dngSettings, rawSettings *fyne.Container
+	// target is the size to make ProRes RAW clips, as transrate.ParseTarget
+	// reads it.
+	target *widget.SelectEntry
 	audio  *widget.Check
 	// compression offers dng.Compressions by Label; the choice persists
 	// under prefCompression as the mode's String.
@@ -316,6 +360,8 @@ func (u *ui) build() {
 	u.exposure.PlaceHolder = widestLabel(u.exposure.Options)
 	u.exposure.SetSelected(exposureAuto)
 
+	format := u.buildFormat()
+
 	u.start = widget.NewButton(convertLabel, u.run)
 	u.start.Importance = widget.HighImportance
 	u.start.Disable()
@@ -340,8 +386,8 @@ func (u *ui) build() {
 	listArea := container.NewStack(container.NewCenter(u.hint), u.list)
 	bottom := container.NewVBox(
 		container.NewBorder(nil, nil, widget.NewLabel(outputLabel), container.NewHBox(browse, open), u.outDir),
-		container.NewHBox(u.audio, widget.NewLabel(compressionLabel), u.compression, layout.NewSpacer(), u.cancel, u.start),
-		container.NewHBox(widget.NewLabel(exposureLabel), u.exposure, u.estimate),
+		container.NewHBox(widget.NewLabel(formatLabel), format, u.estimate, layout.NewSpacer(), u.cancel, u.start),
+		container.NewStack(u.dngSettings, u.rawSettings),
 		u.total,
 		u.logBox,
 		widget.NewSeparator(),
@@ -357,6 +403,65 @@ func (u *ui) build() {
 		u.refreshList()
 		u.probeClips()
 	})
+}
+
+// buildFormat makes the format menu and the settings of each format. The
+// other menus must exist already.
+func (u *ui) buildFormat() fyne.CanvasObject {
+	prefs := u.app.Preferences()
+	u.target = widget.NewSelectEntry(targetPresets)
+	u.target.SetPlaceHolder(targetHint)
+	u.target.SetText(prefs.StringWithFallback(prefTarget, defaultTarget))
+	u.target.OnChanged = func(s string) {
+		prefs.SetString(prefTarget, s)
+		u.updateEstimate()
+		u.syncPreview()
+	}
+	u.dngSettings = container.NewHBox(widget.NewLabel(compressionLabel), u.compression,
+		widget.NewLabel(exposureLabel), u.exposure, u.audio)
+	u.rawSettings = targetSettings(u.target)
+
+	u.format = widget.NewSelect(formatLabels(), func(label string) {
+		prefs.SetString(prefFormat, formatByLabel(label).String())
+		showFor(u.selectedFormat(), u.dngSettings, u.rawSettings)
+		u.updateEstimate()
+		u.measureSizes()
+		u.syncPreview()
+	})
+	u.format.PlaceHolder = widestLabel(u.format.Options)
+	saved, err := convert.ParseFormat(prefs.String(prefFormat))
+	if err != nil {
+		saved = convert.FormatCinemaDNG // not chosen yet, or a hand-edited preference
+	}
+	u.format.SetSelected(saved.Label())
+	return u.format
+}
+
+// targetSettings puts the size field in a row with its label.
+func targetSettings(target *widget.SelectEntry) *fyne.Container {
+	size := fyne.NewSize(targetWidth, target.MinSize().Height)
+	return container.NewHBox(widget.NewLabel(targetLabel), container.NewGridWrap(size, target))
+}
+
+// showFor shows the settings of format f and hides the other ones. Both must
+// be in one Stack: it lays out hidden ones too, so they are in place when
+// they show.
+func showFor(f convert.Format, forDNG, forProResRAW fyne.CanvasObject) {
+	if f == convert.FormatProResRAW {
+		forDNG.Hide()
+		forProResRAW.Show()
+		return
+	}
+	forProResRAW.Hide()
+	forDNG.Show()
+}
+
+// selectedFormat is CinemaDNG while the window is still being built.
+func (u *ui) selectedFormat() convert.Format {
+	if u.format == nil {
+		return convert.FormatCinemaDNG
+	}
+	return formatByLabel(u.format.Selected)
 }
 
 // syncPreview passes the menus' choices on to the open preview.
@@ -413,6 +518,10 @@ func (u *ui) refreshList() {
 // updateEstimate shows the expected size of the whole list, every measured
 // clip together, in the chosen compression. Call it on the UI thread.
 func (u *ui) updateEstimate() {
+	if u.selectedFormat() == convert.FormatProResRAW {
+		u.estimateProResRAW()
+		return
+	}
 	compression := compressionByLabel(u.compression.Selected)
 	var total int64
 	measured, unmeasured := 0, 0
@@ -437,6 +546,38 @@ func (u *ui) updateEstimate() {
 		u.estimate.SetText(text)
 		return
 	}
+	u.showEstimate(total, measured, unmeasured)
+}
+
+// estimateProResRAW is updateEstimate for ProRes RAW, whose size follows
+// from the target: nothing has to be measured.
+func (u *ui) estimateProResRAW() {
+	target, err := transrate.ParseTarget(u.target.Text)
+	if err != nil {
+		u.estimate.SetText("") // still being typed; run explains it
+		return
+	}
+	var total int64
+	known, unknown := 0, 0
+	u.mu.Lock()
+	for _, c := range u.clips {
+		if c.probe == nil {
+			unknown++
+			continue
+		}
+		known++
+		total += convert.EstimateProResRAW(*c.probe, c.sourceSize, target)
+	}
+	u.mu.Unlock()
+	if known == 0 {
+		u.estimate.SetText("")
+		return
+	}
+	u.showEstimate(total, known, unknown)
+}
+
+// showEstimate shows the size of measured clips together.
+func (u *ui) showEstimate(total int64, measured, unmeasured int) {
 	noun := clipsWord
 	if measured == 1 {
 		noun = clipWord
@@ -457,7 +598,7 @@ func (u *ui) measureSizes() {
 		u.stopMeasuring()
 		u.stopMeasuring = nil
 	}
-	if u.busy || u.toolErr != nil || u.tools.FFmpeg == "" {
+	if u.busy || u.toolErr != nil || u.tools.FFmpeg == "" || u.selectedFormat() == convert.FormatProResRAW {
 		return
 	}
 	compression := compressionByLabel(u.compression.Selected)
@@ -527,12 +668,16 @@ func (u *ui) probeClips() {
 	go func() {
 		for _, c := range todo {
 			p, err := tools.ProbeFile(context.Background(), c.path)
+			var file os.FileInfo
+			if err == nil {
+				file, err = os.Stat(c.path)
+			}
 			if err != nil {
 				u.logf(probeErrorFormat, filepath.Base(c.path), err)
 				continue
 			}
 			u.mu.Lock()
-			c.probe = &p
+			c.probe, c.sourceSize = &p, file.Size()
 			u.mu.Unlock()
 			fyne.Do(u.updateEstimate)
 		}
@@ -689,10 +834,10 @@ func (u *ui) run() {
 	if len(queue) == 0 {
 		return
 	}
-	opt := convert.Options{
-		OutDir: out, Audio: u.audio.Checked, Compression: compressionByLabel(u.compression.Selected),
-		ExposureOffset: exposureByLabel(u.exposure.Selected),
-		Log:            func(s string) { u.logf("%s", s) },
+	opt, err := u.options(out)
+	if err != nil {
+		dialog.ShowInformation(targetErrorTitle, fmt.Sprintf(targetErrorFormat, err), u.win)
+		return
 	}
 	need := u.spaceNeeded(queue, opt)
 	free, err := disk.Free(out)
@@ -711,6 +856,20 @@ func (u *ui) run() {
 	}, u.win)
 }
 
+// options are the chosen settings for converting into out. The error is
+// about the size typed for ProRes RAW.
+func (u *ui) options(out string) (convert.Options, error) {
+	opt := convert.Options{OutDir: out, Format: u.selectedFormat(), Log: func(s string) { u.logf("%s", s) }}
+	if opt.Format == convert.FormatProResRAW {
+		var err error
+		opt.Target, err = transrate.ParseTarget(u.target.Text)
+		return opt, err
+	}
+	opt.Audio, opt.Compression = u.audio.Checked, compressionByLabel(u.compression.Selected)
+	opt.ExposureOffset = exposureByLabel(u.exposure.Selected)
+	return opt, nil
+}
+
 // spaceNeeded is about how much converting queue will write. Clips that
 // are finished or not measured yet are left out.
 func (u *ui) spaceNeeded(queue []*clip, opt convert.Options) int64 {
@@ -718,13 +877,18 @@ func (u *ui) spaceNeeded(queue []*clip, opt convert.Options) int64 {
 	defer u.mu.Unlock()
 	var need int64
 	for _, c := range queue {
-		if c.probe != nil && convert.FinishedFrames(c.path, *c.probe, opt) == 0 {
-			frameBytes := c.frameBytes[opt.Compression]
-			if frameBytes == 0 {
-				frameBytes = opt.Compression.EstimatedFrameBytes(c.probe.Width, c.probe.Height)
-			}
-			need += convert.EstimateSize(*c.probe, frameBytes, opt.MaxFrames)
+		if c.probe == nil || convert.FinishedFrames(c.path, *c.probe, opt) > 0 {
+			continue
 		}
+		if opt.Format == convert.FormatProResRAW {
+			need += convert.EstimateProResRAW(*c.probe, c.sourceSize, opt.Target)
+			continue
+		}
+		frameBytes := c.frameBytes[opt.Compression]
+		if frameBytes == 0 {
+			frameBytes = opt.Compression.EstimatedFrameBytes(c.probe.Width, c.probe.Height)
+		}
+		need += convert.EstimateSize(*c.probe, frameBytes, opt.MaxFrames)
 	}
 	return need
 }

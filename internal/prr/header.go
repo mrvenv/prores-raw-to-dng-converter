@@ -31,12 +31,44 @@ type Header struct {
 	Flags            int
 }
 
-// BlackLevel and WhiteLevel are expressed in the 16-bit sample domain that
-// FFmpeg's decoder produces (black is fixed at 0x100 by the format).
-func (h Header) BlackLevel() int { return 0x100 }
-func (h Header) WhiteLevel() int { return h.SenselValueRange + 0x100 }
+// blackLevel is fixed by the format, in the 16-bit sample domain that
+// FFmpeg's decoder produces.
+const blackLevel = 0x100
 
-const minHeaderBytes = 80 // through the flags field
+// BlackLevel is the sample value of no light.
+func (h Header) BlackLevel() int { return blackLevel }
+
+// WhiteLevel is the sample value at which the sensor clips.
+func (h Header) WhiteLevel() int { return h.SenselValueRange + blackLevel }
+
+// Offsets of the header fields in a packet (decode_frame).
+const (
+	fourCCOffset      = 4
+	headerStart       = 8 // the header's length, which counts from here
+	versionOffset     = 11
+	vendorOffset      = 12
+	widthOffset       = 16
+	heightOffset      = 18
+	cropOffset        = 20 // left, right, top, bottom
+	patternOffset     = 24
+	rangeOffset       = 26
+	wbRedOffset       = 28
+	wbBlueOffset      = 32
+	colorMatrixOffset = 36
+	gainOffset        = 72
+	cctOffset         = 76
+	flagsOffset       = 78
+	// minHeaderBytes reaches through the flags field; optional fields and
+	// the tile table follow.
+	minHeaderBytes = 80
+
+	// minHeaderLen is the shortest header length that covers the flags.
+	minHeaderLen     = 70
+	bayerPatternMask = 3
+	floatSize        = 4
+)
+
+const frameFourCC = "prrf"
 
 // ParseHeader parses the frame header at the start of a ProRes RAW packet.
 func ParseHeader(pkt []byte) (Header, error) {
@@ -44,36 +76,36 @@ func ParseHeader(pkt []byte) (Header, error) {
 	if len(pkt) < minHeaderBytes {
 		return h, errors.New("prr: packet too short")
 	}
-	be := binary.BigEndian
-	if string(pkt[4:8]) != "prrf" {
-		return h, fmt.Errorf("prr: bad fourcc %q", pkt[4:8])
+	if fourCC := string(pkt[fourCCOffset:headerStart]); fourCC != frameFourCC {
+		return h, fmt.Errorf("prr: bad fourcc %q", fourCC)
 	}
-	headerLen := int(be.Uint16(pkt[8:10]))
-	if headerLen < 70 || 8+headerLen > len(pkt) {
+	be := binary.BigEndian
+	u16 := func(off int) int { return int(be.Uint16(pkt[off:])) }
+	f32 := func(off int) float64 { return float64(math.Float32frombits(be.Uint32(pkt[off:]))) }
+	if headerLen := u16(headerStart); headerLen < minHeaderLen || headerStart+headerLen > len(pkt) {
 		return h, fmt.Errorf("prr: bad header length %d", headerLen)
 	}
-	f32 := func(off int) float64 { return float64(math.Float32frombits(be.Uint32(pkt[off:]))) }
-
-	h.Version = int(pkt[11])
-	h.Vendor = string(pkt[12:16])
-	h.Width = int(be.Uint16(pkt[16:]))
-	h.Height = int(be.Uint16(pkt[18:]))
-	h.CropLeft = int(pkt[20])
-	h.CropRight = int(pkt[21])
-	h.CropTop = int(pkt[22])
-	h.CropBottom = int(pkt[23])
-	h.BayerPattern = int(be.Uint16(pkt[24:]) & 3)
-	h.SenselValueRange = int(be.Uint16(pkt[26:]))
-	h.WBRed = f32(28)
-	h.WBBlue = f32(32)
-	for i := 0; i < 9; i++ {
-		h.ColorMatrix[i] = f32(36 + 4*i)
+	crop := pkt[cropOffset:]
+	h = Header{
+		Version: int(pkt[versionOffset]), Vendor: string(pkt[vendorOffset:widthOffset]),
+		Width: u16(widthOffset), Height: u16(heightOffset),
+		CropLeft: int(crop[0]), CropRight: int(crop[1]), CropTop: int(crop[2]), CropBottom: int(crop[3]),
+		BayerPattern: u16(patternOffset) & bayerPatternMask, SenselValueRange: u16(rangeOffset),
+		WBRed: f32(wbRedOffset), WBBlue: f32(wbBlueOffset),
+		Gain: f32(gainOffset), WBCCT: u16(cctOffset), Flags: u16(flagsOffset),
 	}
-	h.Gain = f32(72)
-	h.WBCCT = int(be.Uint16(pkt[76:]))
-	h.Flags = int(be.Uint16(pkt[78:]))
+	for i := range h.ColorMatrix {
+		h.ColorMatrix[i] = f32(colorMatrixOffset + floatSize*i)
+	}
 	return h, nil
 }
+
+const (
+	// packetSizeLen is the size field at the start of a packet.
+	packetSizeLen = 4
+	// maxPacketSize rejects a damaged size field before memory is allocated.
+	maxPacketSize = 1 << 30
+)
 
 // PacketReader splits a concatenated stream of ProRes RAW packets
 // (as produced by `ffmpeg -c copy -f data -`). Each packet begins with its
@@ -83,16 +115,17 @@ type PacketReader struct {
 	buf []byte
 }
 
+// NewPacketReader reads packets from r.
 func NewPacketReader(r io.Reader) *PacketReader { return &PacketReader{r: r} }
 
 // Next returns the next packet. The returned slice is reused on the next call.
 func (p *PacketReader) Next() ([]byte, error) {
-	var sz [4]byte
+	var sz [packetSizeLen]byte
 	if _, err := io.ReadFull(p.r, sz[:]); err != nil {
 		return nil, err
 	}
 	n := int(binary.BigEndian.Uint32(sz[:]))
-	if n < minHeaderBytes || n > 1<<30 {
+	if n < minHeaderBytes || n > maxPacketSize {
 		return nil, fmt.Errorf("prr: implausible packet size %d", n)
 	}
 	if cap(p.buf) < n {
@@ -100,7 +133,7 @@ func (p *PacketReader) Next() ([]byte, error) {
 	}
 	p.buf = p.buf[:n]
 	copy(p.buf, sz[:])
-	if _, err := io.ReadFull(p.r, p.buf[4:]); err != nil {
+	if _, err := io.ReadFull(p.r, p.buf[packetSizeLen:]); err != nil {
 		return nil, err
 	}
 	return p.buf, nil

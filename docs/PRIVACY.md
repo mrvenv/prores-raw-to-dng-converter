@@ -18,7 +18,7 @@ You can change your answer at any time in the **Statistics** menu.
 | External recorder and its software version | `Atomos ShogunInferno 9.0` |
 | Resolution and frame rate | `5728x3024`, `23.976` |
 | Clip length, as a range | `10-60 s` |
-| Compression mode | `12bit` |
+| Compression mode, or `prores-raw` and how its size was set, without the number | `12bit`, `prores-raw ratio` |
 | Your exposure correction, in stops | `-1` |
 | Whether it worked, or the kind of error | `done`, `error: disk full` |
 | Conversion speed, in frames per second | `4.2` |
