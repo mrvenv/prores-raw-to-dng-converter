@@ -12,6 +12,7 @@ import (
 	"rawconv/internal/dng"
 	"rawconv/internal/media"
 	"rawconv/internal/mov"
+	"rawconv/internal/prr"
 	"rawconv/internal/testclip"
 	"rawconv/internal/transrate"
 )
@@ -155,10 +156,10 @@ func TestValidateProResRAW(t *testing.T) {
 	}{
 		"ok":        {Options{Format: FormatProResRAW, Target: half}, nil},
 		"no target": {Options{Format: FormatProResRAW}, errNoTarget},
-		"tuning":    {Options{Format: FormatProResRAW, Target: half, KeepTexture: true, NoiseAware: true}, nil},
-		"DNG tuned": {Options{KeepTexture: true, Compression: dng.LosslessJPEG12}, errNoTexture},
-		"DNG noise": {Options{NoiseAware: true, Compression: dng.LosslessJPEG}, errNoCurve},
-		"frames":    {Options{Format: FormatProResRAW, Target: half, MaxFrames: 5}, errWholeClips},
+		"tuning":    {Options{Format: FormatProResRAW, Target: half, Texture: 100, Noise: 100}, nil},
+		"DNG tuned": {Options{Texture: 100, Compression: dng.LosslessJPEG12}, errNoTexture},
+		"DNG noise": {Options{Noise: 100, Compression: dng.LosslessJPEG}, errNoCurve},
+		"frames":    {Options{Format: FormatProResRAW, Target: half, Range: media.Range{Count: 5}}, nil},
 	} {
 		if err := c.opt.Validate(); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
@@ -168,8 +169,13 @@ func TestValidateProResRAW(t *testing.T) {
 
 func TestRestoreProResRAW(t *testing.T) {
 	input, _ := writeTestClip(t, testclip.Standard, testclip.Layout{Tag: mov.TagProResRAW})
-	p := &Preview{input: input, first: job{pkt: testclip.Packet(testclip.Standard)}}
-	got, err := p.RestoreProResRAW(context.Background(), Options{Target: parseTarget(t, "50%"), KeepTexture: true})
+	shown := job{pkt: testclip.Packet(testclip.Standard)}
+	var err error
+	if shown.hdr, err = prr.ParseHeader(shown.pkt); err != nil {
+		t.Fatal(err)
+	}
+	p := &Preview{input: input, first: shown, shown: shown}
+	got, err := p.RestoreProResRAW(context.Background(), Options{Target: parseTarget(t, "50%"), Texture: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

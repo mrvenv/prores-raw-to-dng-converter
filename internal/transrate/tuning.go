@@ -11,16 +11,19 @@ import (
 // tiles of a frame. It does not change the size of the frame. The zero Tuning
 // counts the squared error of the coefficients.
 type Tuning struct {
-	// KeepTexture also counts texture that vanishes, as psychovisual
-	// rate-distortion optimisation (psy-RD) of video encoders does: the eye
-	// minds a smooth patch more than wrong grain.
-	KeepTexture bool
+	// Texture is how much texture that vanishes also counts, 1 being the
+	// usual, as psychovisual rate-distortion optimisation (psy-RD) of video
+	// encoders does: the eye minds a smooth patch more than wrong grain.
+	Texture float64
 	// Noise, if known, counts every error in proportion to the noise it
-	// hides in.
-	Noise noise.Model
+	// hides in; NoiseStrength, 0 to 1, is how far.
+	Noise         noise.Model
+	NoiseStrength float64
 }
 
-func (t Tuning) isPlain() bool { return !t.KeepTexture && !t.Noise.IsKnown() }
+func (t Tuning) usesNoise() bool { return t.Noise.IsKnown() && t.NoiseStrength > 0 }
+
+func (t Tuning) isPlain() bool { return t.Texture <= 0 && !t.usesNoise() }
 
 const (
 	// textureStrength is what a block that lost all of its texture counts
@@ -73,7 +76,7 @@ func (w *weigher) prepare(f *prr.Frame, src *prr.Coefficients) {
 			code := float64(int(values[b])*src.Scale*f.Step(0)) + middleCode
 			w.blocks[c][b] = w.tuning.block(f, code)
 		}
-		if !w.tuning.KeepTexture {
+		if w.tuning.Texture <= 0 {
 			continue
 		}
 		for p := 1; p < coeffs; p++ {
@@ -87,7 +90,7 @@ func (w *weigher) prepare(f *prr.Frame, src *prr.Coefficients) {
 
 // block weighs a block whose mean is code.
 func (t Tuning) block(f *prr.Frame, code float64) blockWeight {
-	if !t.Noise.IsKnown() {
+	if !t.usesNoise() {
 		return blockWeight{weight: 1}
 	}
 	sample, slope := f.Linear(code)
@@ -95,8 +98,8 @@ func (t Tuning) block(f *prr.Frame, code float64) blockWeight {
 	// The transform makes the noise of a coefficient that of a sensel over
 	// blockSide.
 	return blockWeight{
-		weight: referenceVariance / variance,
-		hidden: acCoeffs * meanMagnitude * math.Sqrt(variance) / blockSide,
+		weight: math.Pow(referenceVariance/variance, t.NoiseStrength),
+		hidden: t.NoiseStrength * acCoeffs * meanMagnitude * math.Sqrt(variance) / blockSide,
 	}
 }
 
@@ -121,9 +124,9 @@ func (w *weigher) distortion(f *prr.Frame, dst, src *prr.Coefficients) float64 {
 		}
 		for b, k := range blocks {
 			loss := w.loss[b].squared
-			if w.tuning.KeepTexture {
+			if w.tuning.Texture > 0 {
 				vanished := max(k.texture-k.hidden, 0) - max(w.loss[b].texture-k.hidden, 0)
-				loss += textureStrength * vanished * vanished / acCoeffs
+				loss += w.tuning.Texture * textureStrength * vanished * vanished / acCoeffs
 			}
 			sum += k.weight * loss
 		}

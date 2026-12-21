@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"rawconv/internal/cdng"
 	"rawconv/internal/mov"
 	"rawconv/internal/noise"
 	"rawconv/internal/prr"
@@ -26,17 +27,20 @@ const (
 // recompress writes input as a ProRes RAW clip of about opt.Target into
 // res.OutDir and completes res.
 func recompress(ctx context.Context, input string, opt Options, res *Result) (err error) {
-	clip, err := openClip(input)
+	if opt.Target.IsLossless() && cdng.IsClip(input) {
+		return fmt.Errorf("%s: %w", filepath.Base(input), errNoLossless)
+	}
+	clip, err := openClip(input, opt.selection())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = clip.Close() }() // only read, so nothing can be lost
-	source := clip.describe(res.Probe)
+	source := clip.describe()
 	budget := opt.Target.VideoBudget(source)
 	estimate := source.FileBytes - source.VideoBytes + max(budget, 0)
 	opt.logf("%s: %dx%d, %d frames, ProRes RAW %s: %s -> about %s", filepath.Base(input), source.Width, source.Height,
 		source.Frames, opt.Target, FormatSize(source.FileBytes), FormatSize(estimate))
-	if budget == source.VideoBytes {
+	if budget == source.VideoBytes && !opt.Target.IsLossless() {
 		opt.logf("warning: the clip is not larger than %s already; it is copied as it is", opt.Target)
 	}
 	opt.warnIfFull(estimate)
@@ -65,6 +69,9 @@ func recompress(ctx context.Context, input string, opt Options, res *Result) (er
 	return nil
 }
 
+// selection is the part of the clip that o converts.
+func (o Options) selection() selection { return selection{o.Range, o.Crop} }
+
 // writeClip writes the clip with its frames fitted into budget and returns
 // the size of the file.
 func (o Options) writeClip(ctx context.Context, clip rawClip, out mov.Output, budget int64, res *Result) (int64, error) {
@@ -80,13 +87,17 @@ func (o Options) writeClip(ctx context.Context, clip rawClip, out mov.Output, bu
 	if workers <= 0 {
 		workers = runtime.NumCPU()
 	}
-	video := clip.describe(res.Probe).VideoBytes
+	video := clip.describe().VideoBytes
 	t := &transcoder{
 		clip: clip, pool: transrate.NewPool(workers), tuning: tuning,
 		budget: transrate.NewBudget(budget, video), ratio: float64(max(budget, 0)) / float64(max(video, 1)),
 	}
 	total := len(clip.packetSizes())
-	err = t.run(ctx, func(pkt []byte) error {
+	run := t.run
+	if o.Target.IsLossless() {
+		run = t.copy
+	}
+	err = run(ctx, func(pkt []byte) error {
 		if res.Frames == 0 {
 			hdr, err := prr.ParseHeader(pkt)
 			if err != nil {
@@ -114,8 +125,8 @@ func (o Options) writeClip(ctx context.Context, clip rawClip, out mov.Output, bu
 
 // tuning is how to share out the bits of clip's frames.
 func (o Options) tuning(clip rawClip) (transrate.Tuning, error) {
-	t := transrate.Tuning{KeepTexture: o.KeepTexture}
-	if !o.NoiseAware {
+	t := transrate.Tuning{Texture: factor(o.Texture), NoiseStrength: factor(o.Noise)}
+	if o.Noise == 0 {
 		return t, nil
 	}
 	var err error
@@ -126,7 +137,7 @@ func (o Options) tuning(clip rawClip) (transrate.Tuning, error) {
 	return t, nil
 }
 
-// logNoise reports the noise that NoiseAware works with.
+// logNoise reports the noise that Noise works with.
 func (o Options) logNoise(n noise.Model) {
 	if !n.IsKnown() {
 		o.logf("warning: the clip is converted without the noise model: its sensor noise cannot be measured")
@@ -164,6 +175,23 @@ func start[T any](work func() (T, error)) <-chan result[T] {
 		done <- result[T]{value, err}
 	}()
 	return done
+}
+
+// copy passes every frame to write as it is in the source.
+func (t *transcoder) copy(ctx context.Context, write func([]byte) error) error {
+	for i := range t.clip.packetSizes() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		pkt, err := t.clip.packet(ctx, i)
+		if err == nil {
+			err = write(pkt)
+		}
+		if err != nil {
+			return fmt.Errorf("frame %d: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // run passes every frame's new packet to write, in file order. When it

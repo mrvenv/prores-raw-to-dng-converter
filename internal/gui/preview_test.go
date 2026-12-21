@@ -35,7 +35,7 @@ func (s oneFrameSource) ProbeFile(context.Context, string) (media.Probe, error) 
 
 // Packets returns a header laid out as prr.ParseHeader reads it, with an
 // identity colour matrix, white balance 1 and gain 1.
-func (oneFrameSource) Packets(context.Context, string, int) (media.Stream, error) {
+func (oneFrameSource) Packets(context.Context, string, media.Range) (media.Stream, error) {
 	pkt := make([]byte, 96)
 	be := binary.BigEndian
 	be.PutUint32(pkt, uint32(len(pkt)))
@@ -50,7 +50,7 @@ func (oneFrameSource) Packets(context.Context, string, int) (media.Stream, error
 	return byteStream{bytes.NewReader(pkt)}, nil
 }
 
-func (oneFrameSource) Frames(context.Context, string, int) (media.Stream, error) {
+func (oneFrameSource) Frames(context.Context, string, media.Range) (media.Stream, error) {
 	frame := bytes.Repeat([]byte{0, 4}, testFrameSide*testFrameSide) // 1024, a dark grey
 	return byteStream{bytes.NewReader(frame)}, nil
 }

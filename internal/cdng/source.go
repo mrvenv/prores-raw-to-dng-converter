@@ -86,19 +86,19 @@ func timecodeText(f *dng.Frame, fps float64) string {
 }
 
 // Packets implements media.Source. The packets are made from the frames.
-func (s Source) Packets(ctx context.Context, path string, maxFrames int) (media.Stream, error) {
+func (s Source) Packets(ctx context.Context, path string, r media.Range) (media.Stream, error) {
 	if !IsClip(path) {
-		return s.Movies.Packets(ctx, path, maxFrames)
+		return s.Movies.Packets(ctx, path, r)
 	}
-	return newStream(path, maxFrames, func(c *Clip, i int) ([]byte, error) { return c.Packet(ctx, i) })
+	return newStream(path, r, func(c *Clip, i int) ([]byte, error) { return c.Packet(ctx, i) })
 }
 
 // Frames implements media.Source.
-func (s Source) Frames(ctx context.Context, path string, maxFrames int) (media.Stream, error) {
+func (s Source) Frames(ctx context.Context, path string, r media.Range) (media.Stream, error) {
 	if !IsClip(path) {
-		return s.Movies.Frames(ctx, path, maxFrames)
+		return s.Movies.Frames(ctx, path, r)
 	}
-	return newStream(path, maxFrames, func(c *Clip, i int) ([]byte, error) {
+	return newStream(path, r, func(c *Clip, i int) ([]byte, error) {
 		f, err := c.Frame(i)
 		if err != nil {
 			return nil, err
@@ -125,16 +125,17 @@ type stream struct {
 	err   error
 }
 
-func newStream(path string, maxFrames int, read func(c *Clip, i int) ([]byte, error)) (media.Stream, error) {
+func newStream(path string, r media.Range, read func(c *Clip, i int) ([]byte, error)) (media.Stream, error) {
 	c, err := List(path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
-	count := len(c.frames)
-	if maxFrames > 0 {
-		count = min(count, maxFrames)
+	r, ok := r.Of(len(c.frames))
+	if !ok {
+		return nil, fmt.Errorf("%s: no frame %d", filepath.Base(path), r.First)
 	}
-	return &stream{clip: c, count: count, read: read}, nil
+	c = c.Part(r)
+	return &stream{clip: c, count: len(c.frames), read: read}, nil
 }
 
 // Read implements io.Reader.

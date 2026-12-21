@@ -46,12 +46,12 @@ func (p Probe) FPS() float64 {
 type Source interface {
 	// ProbeFile describes the clip.
 	ProbeFile(ctx context.Context, path string) (Probe, error)
-	// Packets streams the raw ProRes RAW packets of the first video track,
-	// read with prr.PacketReader; maxFrames limits them (0 = all).
-	Packets(ctx context.Context, path string, maxFrames int) (Stream, error)
+	// Packets streams the raw ProRes RAW packets of the frames r of the first
+	// video track, read with prr.PacketReader.
+	Packets(ctx context.Context, path string, r Range) (Stream, error)
 	// Frames streams the same frames decoded to bayer_rggb16le, full sensor
 	// area, Width*Height*2 bytes each, in packet order.
-	Frames(ctx context.Context, path string, maxFrames int) (Stream, error)
+	Frames(ctx context.Context, path string, r Range) (Stream, error)
 	// ExtractAudio writes the first audio track as a 24-bit WAV.
 	ExtractAudio(ctx context.Context, req AudioRequest) error
 }
@@ -70,6 +70,7 @@ type AudioRequest struct {
 	Input string
 	// WAV is the file to write, overwritten if it exists.
 	WAV string
-	// Duration trims the audio; 0 keeps the whole track.
-	Duration time.Duration
+	// Start and Duration trim the audio; a Duration of 0 keeps all that
+	// follows Start.
+	Start, Duration time.Duration
 }

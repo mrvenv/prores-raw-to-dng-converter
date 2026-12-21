@@ -27,20 +27,23 @@ const bytesPerSensel = 2
 // Options controls a conversion.
 type Options struct {
 	OutDir string
-	// Format is what to write. Audio, MaxFrames, Compression and
-	// ExposureOffset are for CinemaDNG only.
+	// Format is what to write. Audio, Compression and ExposureOffset are for
+	// CinemaDNG only.
 	Format Format
 	// Target is the size to aim at with FormatProResRAW.
 	Target transrate.Target
-	// KeepTexture (psy-RD) and NoiseAware (Poisson-Gaussian noise model) say
-	// what to spend the size on. TextureApplies and NoiseApplies tell where
-	// they have an effect.
-	KeepTexture bool
-	NoiseAware  bool
+	// Texture (psy-RD) and Noise (Poisson-Gaussian noise model) say what to
+	// spend the size on, in percent of their usual strength: 0 is off, the
+	// most are MaxTexture and MaxNoise. TextureApplies and NoiseApplies tell
+	// where they have an effect.
+	Texture, Noise int
+	// Range is the part of the clip to convert, Crop the part of the
+	// picture.
+	Range media.Range
+	Crop  Crop
 
-	Audio     bool
-	Workers   int // parallel DNG writers, or tiles worked on; 0 = auto
-	MaxFrames int // 0 = all
+	Audio   bool
+	Workers int // parallel DNG writers, or tiles worked on; 0 = auto
 	// Compression selects how DNG frames are stored.
 	Compression dng.Compression
 	// ExposureOffset is the user's own correction in stops, added to the
@@ -52,6 +55,13 @@ type Options struct {
 	Progress func(done, total int)
 	Log      func(string)
 }
+
+// The strengths of Options.Texture and Noise, in percent.
+const (
+	UsualStrength = 100
+	MaxTexture    = 200
+	MaxNoise      = 100
+)
 
 // Errors that tell why a conversion failed, for errors.Is.
 var (
@@ -112,6 +122,11 @@ func Convert(ctx context.Context, src media.Source, input string, opt Options) (
 	if err := opt.Format.Accepts(probe); err != nil {
 		return res, fmt.Errorf("%s: %w", filepath.Base(input), err)
 	}
+	part, ok := opt.Range.Of(probe.Frames)
+	if !ok {
+		return res, fmt.Errorf("%s: %w: it has %d frames", filepath.Base(input), errOutside, probe.Frames)
+	}
+	opt.Range = part
 	base := opt.outputName(input)
 	outDir := filepath.Join(opt.OutDir, base)
 	if !opt.Force {

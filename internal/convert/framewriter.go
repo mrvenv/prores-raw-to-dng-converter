@@ -36,10 +36,14 @@ type frameWriter struct {
 	probe        media.Probe
 	tc           *timecode.TC
 	compression  dng.Compression
-	keepTexture  bool // Options.KeepTexture
-	// noise is measured once, from the first frame, for Options.NoiseAware.
-	noise  noise.Model
-	camera CameraInfo
+	texture      float64 // Options.Texture as a factor
+	// noise is measured once, from the first frame, for Options.Noise, and
+	// noiseStrength is that as a factor.
+	noise         noise.Model
+	noiseStrength float64
+	camera        CameraInfo
+	// start is how many frames of the clip lie before the first one written.
+	start int
 	// exposureOffset is Options.ExposureOffset.
 	exposureOffset float64
 	// curveLevels and quantScale are set once, from the first frame, for
@@ -172,11 +176,11 @@ func (w frameWriter) frame(j job) *dng.Frame {
 	}
 	var shot time.Time
 	if !cam.Created.IsZero() && probe.FPS() > 0 {
-		shot = cam.Created.Add(time.Duration(float64(j.idx) / probe.FPS() * float64(time.Second)))
+		shot = cam.Created.Add(time.Duration(float64(w.start+j.idx) / probe.FPS() * float64(time.Second)))
 	}
 	f := &dng.Frame{
 		Width: h.Width, Height: h.Height, Data: j.buf, Compression: w.compression, CurveLevels: w.curveLevels, QuantScale: w.quantScale,
-		Noise: w.noise, KeepTexture: w.keepTexture,
+		Noise: w.noise, NoiseStrength: w.noiseStrength, Texture: w.texture,
 		Make: cam.Make, Model: cam.Model, UniqueCameraModel: ucm, Software: version.Software,
 		Description: description, DateTime: shot,
 		Exif:       dng.Exif{ISO: cam.ISO, FNumber: cam.FNumber, ExposureTime: cam.ExposureTime},
@@ -187,7 +191,7 @@ func (w frameWriter) frame(j job) *dng.Frame {
 		FrameRateN: probe.FrameRateN, FrameRateD: probe.FrameRateD,
 	}
 	if w.tc != nil {
-		b := w.tc.BCD(j.idx)
+		b := w.tc.BCD(w.start + j.idx)
 		f.TimeCode = &b
 	}
 	return f

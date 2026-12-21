@@ -62,18 +62,18 @@ Open the pull request against `dev`. Before that:
 | Path | What it is |
 | --- | --- |
 | `main.go` | Starts the desktop app |
-| `internal/gui` | The app (Fyne): `app.go` UI text and running a conversion, `window.go` the panes, `cliplist.go` and `estimate.go` the clip list and expected sizes, `picker.go` file dialogs, `preview.go` the preview, `support.go` the support strip, `statistics.go` consent to statistics |
+| `internal/gui` | The app (Fyne): `app.go` UI text and running a conversion, `window.go` the panes, `cliplist.go` and `estimate.go` the clip list and expected sizes, `picker.go` file dialogs, `preview.go` the preview, `timeline.go` and `timelinebar.go` moving through the clip, playing it and picking a part, `strength.go` the filters' check boxes and sliders, `support.go` the support strip, `statistics.go` consent to statistics |
 | `internal/gui/native` | What Fyne does not offer, per system: a window as large as the screen, trackpad pinches |
 | `cmd/rawconv-cli` | Command-line converter |
 | `cmd/prrinfo` | Debug tool: ProRes RAW frame headers and the DNG colour tags derived from them |
-| `internal/convert` | The pipeline; `sequence.go` and `framewriter.go` CinemaDNG output, `recompress.go` ProRes RAW output, `rawclip.go` where its frames come from, `format.go` output formats, `exposure.go` the exposure setting, `meta.go` camera metadata and `metadata.json`, `finished.go` skipping finished clips, `preview.go` and `render.go` the preview |
-| `internal/media` | What a clip is: `Probe`, and `Source`, which reads one |
+| `internal/convert` | The pipeline; `sequence.go` and `framewriter.go` CinemaDNG output, `recompress.go` ProRes RAW output, `rawclip.go` where its frames come from, `format.go` output formats, `exposure.go` the exposure setting, `meta.go` camera metadata and `metadata.json`, `finished.go` skipping finished clips, `preview.go`, `player.go` and `render.go` the preview, `crop.go` the part of the picture |
+| `internal/media` | What a clip is: `Probe`, `Source`, which reads one, and `Range`, a part of one |
 | `internal/color` | `color.go` a ProRes RAW header's colour as DNG tags, `header.go` the way back, `auto.go` measured white balance and exposure, `camera.go` exposure offsets per camera |
 | `internal/cdng` | A folder of DNG frames as a clip: a `media.Source`, its frames as ProRes RAW packets, and the movie made of them |
 | `internal/wav` | Reading PCM WAV files |
-| `internal/prr` | ProRes RAW frames (`prrf` packets): header, tiles, quantised coefficients in both directions, and an inverse DCT for the preview; ported from FFmpeg |
+| `internal/prr` | ProRes RAW frames (`prrf` packets): header, tiles, quantised coefficients in both directions, an inverse DCT and small drafts for the preview, and cropping by tiles; ported from FFmpeg |
 | `internal/transrate` | Making ProRes RAW frames smaller: requantisation, rate-distortion optimisation, target sizes |
-| `internal/mov` | Copying a QuickTime file with other video samples, and making one from nothing (`create.go`) |
+| `internal/mov` | Copying a QuickTime file with other video samples, cutting out a part (`cut.go`, `cuttrack.go`), and making one from nothing (`create.go`) |
 | `internal/noise` | Poisson-Gaussian noise of the sensor, measured from a frame |
 | `internal/testclip` | ProRes RAW packets and movies of noise for tests |
 | `internal/dng` | CinemaDNG frames; `dng.go` the writer, `read.go` the reader, `tiles.go` lossless and curve modes, `dct.go` the Resolve modes, `restore.go` a frame as a reader gets it back |
@@ -156,12 +156,12 @@ does not depend on timing or the number of cores.
 **Tuning** (`transrate/tuning.go`) changes what `D` counts; the budget stays. The error
 is summed per 8x8 block, in codes of the linearisation curve.
 
-- `KeepTexture` (psy-RD) adds `(A - A')² / 63`, where `A` and `A'` are the sums of the AC
+- `Texture` (psy-RD) adds its strength times `(A - A')² / 63`, where `A` and `A'` are the sums of the AC
   coefficients' sizes before and after. Encoders such as x264 compare energies or Hadamard
   sums; squared sizes would mostly react to strong edges here. A tile has only its scale
   to choose, so the effect is small. A `textureStrength` of 4 made midtones rougher
   than the source.
-- `Noise` divides `D` by the variance of the sensor's noise, `Gain * signal + Floor`, at
+- `Noise` divides `D` by the power `NoiseStrength` of the variance of the sensor's noise, `Gain * signal + Floor`, at
   the block's brightness, taken through the slope of the curve (`prr.Frame.Linear`).
   `noise.Measure` fits it to the flattest patches of the first frame. Only a `rawClip`
   with sensels, a CinemaDNG folder, has it: quantisation has already cut the noise of a
@@ -192,6 +192,22 @@ may pass 4 GB. The `standard` target also changes the codec tag to `aprn`. Its
 bitrate, `standardBitsPerSensel`, was measured on one GH7 clip. Fragmented files and
 clips that refer to other files are refused.
 
+**Parts of a clip.** `Options.Range` works for both formats. For CinemaDNG ffmpeg starts
+at the frame (`Tools.seek`): with `-noaccurate_seek` and a time in the middle of the frame it is
+exact, as every frame is a key frame. For ProRes RAW `mov.Cutter` writes a new file: the
+frames, whatever the other tracks have in that time, and new sample tables. Edit lists are
+dropped, so a track whose list does more than play it from the start is refused. The
+timecode sample gets the number of the new first frame.
+
+**Crop** (`prr.Crop`, `convert.Crop`). Tiles are coded on their own, so those outside are
+left out, and the size in the header and the table of tile sizes are rewritten. A row is
+full tiles (`tileUnit << tileAlign` sensels) and then halves, quarters and so on for the rest; the crop
+starts at a full tile and may end at any, as the decoder derives this layout from the
+width alone. The camera's own crop margins stay on the sides that are kept. CinemaDNG
+output is cut from the decoded frame along the same lines, so both formats show the same.
+
+The `lossless` target skips `transrate` and copies the packets.
+
 **From CinemaDNG** (`internal/cdng`). A folder of DNG frames has no packets, so each
 frame is first encoded finely (`packetScale`, `prr.NewFrame`) and then goes the same
 way as a packet of a movie: `convert.rawClip` hides the difference. The size of the
@@ -213,6 +229,13 @@ Highlights above display white are compressed, not cut off (`shoulder`), so whit
 means the sensor clipped. For ProRes RAW `RestoreProResRAW` recompresses the packet and
 decodes it with `prr`'s own inverse DCT, which gives the same sensels as FFmpeg. The per-camera exposure offset is left out, because it
 only makes up for what Resolve adds.
+
+`convert.Player` reads any frame from the file itself, as starting ffmpeg for each one is
+too slow to play a clip. While the picture moves it shows a `prr.Draft`: the coefficients
+of a tile are stored by frequency, so decoding stops after the lowest 4 or 16 of 64, and a
+smaller inverse DCT makes 2x2 or 4x4 pixels of a block. On a 2019 6-core Intel laptop a GH7
+5.7K clip decodes at about 9 frames per second in full, 28 as a large draft and 90 as a
+small one; playback changes to small drafts when large ones are late.
 
 ## Compression internals
 
@@ -236,7 +259,7 @@ transform: `Floor/Gain` is added under it, so read noise is equal at every brigh
 The curve starts `curveFootroom` below black, which already lifts the signal that much, so
 a clip with little read noise, such as our GH7 sample, keeps the same curve.
 
-**Texture** (`dctjpeg/texture.go`, `Options.KeepTexture`): psy-RD for the Resolve modes.
+**Texture** (`dctjpeg/texture.go`, `Options.Texture`): psy-RD for the Resolve modes.
 Coefficients that were rounded down are rounded up, the closest first, while the texture
 that brings back is worth the error and the bits, and never past the contrast the block
 had. `CalibrateQuant` runs with it, so the ratio stays and the table gets coarser. At

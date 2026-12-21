@@ -5,12 +5,12 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"rawconv/internal/convert"
 	"rawconv/internal/dng"
+	"rawconv/internal/transrate"
 )
 
 // build lays out the window: the support strip on top, clips on the left, the preview in the middle,
@@ -32,6 +32,7 @@ func (u *ui) build() {
 	u.win.SetContent(container.New(resizeHook(u.fitPicker),
 		container.NewBorder(container.NewVBox(u.supportStrip(), widget.NewSeparator()), nil, nil, nil, u.logSplit.content())))
 	u.addStatisticsMenu()
+	u.win.Canvas().SetOnTypedKey(func(e *fyne.KeyEvent) { u.preview.timeline.typed(e) })
 
 	u.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
 		if u.busy {
@@ -63,9 +64,10 @@ func (u *ui) buildClips() fyne.CanvasObject {
 
 // buildSettings is what to convert to, where, and the button that does it.
 func (u *ui) buildSettings() fyne.CanvasObject {
-	u.settings = container.NewVBox()
-	u.keepTexture = u.savedCheck(keepTextureLabel, prefKeepTexture)
-	u.noiseAware = u.savedCheck(noiseAwareLabel, prefNoiseAware)
+	u.settings = container.NewStack() // filled below; the menus refresh it
+	u.keepTexture = u.newStrengthControl(strengthSetting{keepTextureLabel, prefKeepTexture, prefTexture, convert.MaxTexture})
+	u.noiseAware = u.newStrengthControl(strengthSetting{noiseAwareLabel, prefNoiseAware, prefNoise, convert.MaxNoise})
+	u.buildCrop()
 	u.audio = widget.NewCheck(audioLabel, nil)
 	u.audio.SetChecked(true)
 	u.buildCompression()
@@ -89,13 +91,14 @@ func (u *ui) buildSettings() fyne.CanvasObject {
 	})
 	u.cancel.Hide()
 
-	u.settings.Objects = []fyne.CanvasObject{
-		heading(formatLabel), format, u.dngSettings, u.rawSettings, u.keepTexture, u.noiseAware,
-		// What differs between the formats is above the spacer, so that the
-		// rest stays in its place when the format changes.
-		layout.NewSpacer(), u.estimate,
-		heading(outputLabel), output, container.NewStack(u.start, u.cancel),
-	}
+	// What differs between the formats scrolls in a low window; the rest stays
+	// in its place at the bottom.
+	choices := container.NewVBox(
+		heading(formatLabel), format, u.dngSettings, u.rawSettings,
+		container.NewBorder(nil, nil, widget.NewLabel(cropLabel), nil, u.crop),
+		u.keepTexture.content, u.noiseAware.content)
+	bottom := container.NewVBox(u.estimate, heading(outputLabel), output, container.NewStack(u.start, u.cancel))
+	u.settings.Objects = []fyne.CanvasObject{container.NewBorder(nil, bottom, nil, nil, container.NewVScroll(choices))}
 	return container.NewPadded(container.New(minWidth(settingsWidth), u.settings))
 }
 
@@ -121,6 +124,23 @@ func (u *ui) buildCompression() {
 	u.compression.SetSelected(saved.Label())
 }
 
+func (u *ui) buildCrop() {
+	options := []string{cropNone}
+	for _, c := range convert.Crops {
+		options = append(options, c.String())
+	}
+	u.crop = widget.NewSelect(options, nil)
+	u.crop.SetSelected(cropNone)
+	if saved := u.app.Preferences().String(prefCrop); slices.Contains(options, saved) {
+		u.crop.SetSelected(saved)
+	}
+	u.crop.OnChanged = func(name string) {
+		u.app.Preferences().SetString(prefCrop, name)
+		u.updateEstimate()
+		u.syncPreview()
+	}
+}
+
 // buildProgress is the bottom strip: what is happening, and the log.
 func (u *ui) buildProgress() fyne.CanvasObject {
 	u.status = widget.NewLabel(lookingForFFmpeg)
@@ -142,7 +162,8 @@ func newThinBar() *widget.ProgressBar {
 
 func (u *ui) setBusy(busy bool) {
 	u.busy = busy
-	u.measureSizes() // stops while converting, and goes on afterwards
+	u.preview.timeline.showPart() // locked while converting
+	u.measureSizes()              // stops while converting, and goes on afterwards
 	for _, b := range []*widget.Button{u.addBtn, u.addFolderBtn, u.removeBtn, u.clearBtn} {
 		if busy {
 			b.Disable()
@@ -168,6 +189,7 @@ func (u *ui) buildFormat() fyne.CanvasObject {
 	u.target.SetText(prefs.StringWithFallback(prefTarget, defaultTarget))
 	u.target.OnChanged = func(s string) {
 		prefs.SetString(prefTarget, s)
+		u.syncTuning()
 		u.updateEstimate()
 		u.syncPreview()
 	}
@@ -193,21 +215,6 @@ func (u *ui) buildFormat() fyne.CanvasObject {
 	return u.format
 }
 
-// savedCheck is a check box of a setting that the preview shows, remembered
-// under the preference key.
-func (u *ui) savedCheck(label, key string) *widget.Check {
-	prefs := u.app.Preferences()
-	check := widget.NewCheck(label, nil)
-	check.SetChecked(prefs.Bool(key))
-	check.OnChanged = func(on bool) {
-		prefs.SetBool(key, on)
-		u.updateEstimate()
-		u.measureSizes()
-		u.syncPreview()
-	}
-	return check
-}
-
 // syncTuning enables the tuning options that change what is made with the
 // other settings from the clips in the list. Call it on the UI thread.
 func (u *ui) syncTuning() {
@@ -215,8 +222,15 @@ func (u *ui) syncTuning() {
 	hasDNG := slices.ContainsFunc(u.clips, func(c *clip) bool { return !isClip(c.path) })
 	u.mu.Unlock()
 	format, compression := u.selectedFormat(), compressionByLabel(u.compression.Selected)
-	enable(u.keepTexture, convert.TextureApplies(format, compression))
-	enable(u.noiseAware, convert.NoiseApplies(format, compression, hasDNG))
+	copies := format == convert.FormatProResRAW && u.isLossless()
+	u.keepTexture.allow(!copies && convert.TextureApplies(format, compression))
+	u.noiseAware.allow(!copies && convert.NoiseApplies(format, compression, hasDNG))
+}
+
+// isLossless reports whether the size typed for ProRes RAW means copying.
+func (u *ui) isLossless() bool {
+	target, err := transrate.ParseTarget(u.target.Text)
+	return err == nil && target.IsLossless()
 }
 
 func enable(w fyne.Disableable, on bool) {

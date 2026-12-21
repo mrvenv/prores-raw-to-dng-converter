@@ -11,7 +11,7 @@ import (
 // The step of the curve is the same part of the noise at every brightness.
 func TestCurveFollowsNoise(t *testing.T) {
 	const black, levels, tolerance = 256, 256, 0.1
-	f := &Frame{BlackLevel: black, Noise: noise.Model{Gain: 4, Floor: 8000}}
+	f := &Frame{BlackLevel: black, Noise: noise.Model{Gain: 4, Floor: 8000}, NoiseStrength: 1}
 	c := f.curve(levels)
 	want := 1 / c.sigma(f.Noise)
 	for _, signal := range []float64{100, 1000, 10000, 50000} {
@@ -25,11 +25,11 @@ func TestCurveFollowsNoise(t *testing.T) {
 
 func TestCurveWithoutReadNoiseIsRoot(t *testing.T) {
 	plain := &Frame{BlackLevel: 256}
-	photons := &Frame{BlackLevel: 256, Noise: noise.Model{Gain: 4}}
+	photons := &Frame{BlackLevel: 256, Noise: noise.Model{Gain: 4}, NoiseStrength: 1}
 	if plain.curve(levels12) != photons.curve(levels12) {
 		t.Error("photon noise alone changed the curve")
 	}
-	onlyRead := (&Frame{BlackLevel: 256, Noise: noise.Model{Floor: 100}}).curve(levels12)
+	onlyRead := (&Frame{BlackLevel: 256, Noise: noise.Model{Floor: 100}, NoiseStrength: 1}).curve(levels12)
 	if first, last := onlyRead.table[1]-onlyRead.table[0], onlyRead.table[levels12-1]-onlyRead.table[levels12-2]; last > 2*first {
 		t.Errorf("read noise alone: steps from %d to %d", first, last)
 	}
@@ -40,6 +40,7 @@ func TestReadShapedCurve(t *testing.T) {
 	f := noisyFrame(side, side, 64)
 	f.BlackLevel, f.WhiteLevel, f.Compression = 256, 61568, LosslessJPEG12
 	f.AsShotNeutral, f.Noise = [3]float64{1, 1, 1}, noise.Model{Gain: 4, Floor: 8000}
+	f.NoiseStrength = 1
 	var b bytes.Buffer
 	if err := Write(&b, f); err != nil {
 		t.Fatal(err)

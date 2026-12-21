@@ -81,10 +81,10 @@ func ScaledQuant(scale float64) Quant {
 // Settings say how Encode quantises.
 type Settings struct {
 	Quant Quant
-	// KeepTexture rounds some coefficients up where a block would lose its
-	// texture (texture.go).
-	KeepTexture bool
-	// NoiseSigma is the noise of the samples, whose loss KeepTexture does
+	// Texture is how much it counts when a block loses its texture, 1 being
+	// the usual: some coefficients are rounded up for it (texture.go).
+	Texture float64
+	// NoiseSigma is the noise of the samples, whose loss Texture does
 	// not mind; 0 if it is not known.
 	NoiseSigma float64
 }
@@ -169,7 +169,7 @@ func quantisedBlocks(samples []uint16, width, height, components int, s *Setting
 				}
 				coefs := forwardDCT(&spatial)
 				block := quantise(coefs, &s.Quant)
-				if s.KeepTexture {
+				if s.Texture > 0 {
 					s.keepTexture(&coefs, &block)
 				}
 				blocks = append(blocks, block)

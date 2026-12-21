@@ -164,17 +164,17 @@ func TestTuningChecks(t *testing.T) {
 	u.format.SetSelected(convert.FormatProResRAW.Label())
 	u.clips = []*clip{{path: "a.mov"}}
 	u.refreshList()
-	if !u.noiseAware.Disabled() || u.keepTexture.Disabled() {
+	if !u.noiseAware.check.Disabled() || u.keepTexture.check.Disabled() {
 		t.Error("a movie: want only the texture option")
 	}
 	u.clips = append(u.clips, &clip{path: "frames"})
 	u.refreshList()
-	if u.noiseAware.Disabled() {
+	if u.noiseAware.check.Disabled() {
 		t.Error("the noise option is off for a CinemaDNG clip")
 	}
-	u.keepTexture.SetChecked(true)
-	u.noiseAware.SetChecked(true)
-	if opt, err := u.options(""); err != nil || !opt.KeepTexture || !opt.NoiseAware {
+	u.keepTexture.check.SetChecked(true)
+	u.noiseAware.check.SetChecked(true)
+	if opt, err := u.options(""); err != nil || opt.Texture == 0 || opt.Noise == 0 {
 		t.Errorf("%+v, %v", opt, err)
 	}
 	if !u.app.Preferences().Bool(prefKeepTexture) || !u.app.Preferences().Bool(prefNoiseAware) {
@@ -186,8 +186,8 @@ func TestTuningChecks(t *testing.T) {
 	} {
 		u.compression.SetSelected(c.Label())
 		opt, err := u.options("")
-		if err != nil || opt.Validate() != nil || opt.KeepTexture != want[0] || opt.NoiseAware != want[1] {
-			t.Errorf("CinemaDNG %v: texture %v, noise %v, want %v (%v)", c, opt.KeepTexture, opt.NoiseAware, want, err)
+		if err != nil || opt.Validate() != nil || (opt.Texture > 0) != want[0] || (opt.Noise > 0) != want[1] {
+			t.Errorf("CinemaDNG %v: texture %v, noise %v, want %v (%v)", c, opt.Texture, opt.Noise, want, err)
 		}
 	}
 }

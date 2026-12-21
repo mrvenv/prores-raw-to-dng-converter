@@ -23,6 +23,7 @@ const (
 	targetRatio
 	targetSize
 	targetStandard
+	targetLossless
 )
 
 // standardBitsPerSensel is the bitrate of ordinary ProRes RAW, as opposed
@@ -35,6 +36,9 @@ const bitsPerByte = 8
 // StandardName names the standard target on the command line and in names of
 // output files.
 const StandardName = "standard"
+
+// LosslessName names the target that keeps every frame as it is.
+const LosslessName = "lossless"
 
 // Ratio aims at a part of the source file's size, over 0 and up to 1.
 func Ratio(ratio float64) (Target, error) {
@@ -55,6 +59,12 @@ func FileSize(bytes int64) (Target, error) {
 // Standard aims at the usual bitrate of ProRes RAW that is not HQ.
 func Standard() Target { return Target{kind: targetStandard} }
 
+// Lossless copies the frames instead of quantising them again.
+func Lossless() Target { return Target{kind: targetLossless} }
+
+// IsLossless reports whether t is Lossless.
+func (t Target) IsLossless() bool { return t.kind == targetLossless }
+
 // IsSet reports whether t aims at anything.
 func (t Target) IsSet() bool { return t.kind != targetNone }
 
@@ -70,6 +80,8 @@ func (t Target) Kind() string {
 		return "size"
 	case targetStandard:
 		return StandardName
+	case targetLossless:
+		return LosslessName
 	default:
 		return ""
 	}
@@ -105,11 +117,14 @@ func (t Target) String() string {
 	}
 }
 
-// ParseTarget reads "50%", a size as ParseSize does, or "standard".
+// ParseTarget reads "50%", a size as ParseSize does, "standard" or "lossless".
 func ParseTarget(s string) (Target, error) {
 	s = strings.TrimSpace(s)
 	if strings.EqualFold(s, StandardName) {
 		return Standard(), nil
+	}
+	if strings.EqualFold(s, LosslessName) {
+		return Lossless(), nil
 	}
 	if number, ok := strings.CutSuffix(s, percentSuffix); ok {
 		v, err := strconv.ParseFloat(strings.TrimSpace(number), 64)

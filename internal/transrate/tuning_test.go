@@ -45,7 +45,7 @@ func TestKeepTextureCountsVanishedTexture(t *testing.T) {
 		moved[i] = int32(1 + 2*(i%2)) // 1 or 3: as wrong as it can get at the same strength
 	}
 	flat := make([]int32, acCoeffs)
-	psy := Tuning{KeepTexture: true}
+	psy := Tuning{Texture: 1}
 	if plain, tuned := weigh(t, Tuning{}, 0, texture, flat), weigh(t, psy, 0, texture, flat); math.Abs(tuned/plain-(1+textureStrength)) > 1e-9 {
 		t.Errorf("vanished texture counts %v, plainly %v", tuned, plain)
 	}
@@ -58,7 +58,7 @@ func TestKeepTextureCountsVanishedTexture(t *testing.T) {
 func TestNoiseHidesErrors(t *testing.T) {
 	before, after := []int32{5, 5}, []int32{4, 4}
 	const dark, bright = -2800, 2800 // codes of -28000 and 28000 around the middle
-	known := Tuning{Noise: noise.Model{Gain: 4, Floor: 900}}
+	known := Tuning{Noise: noise.Model{Gain: 4, Floor: 900}, NoiseStrength: 1}
 	// The curve gives shadows many codes, so an error of one code is far
 	// below the noise there.
 	if d, b := weigh(t, known, dark, before, after), weigh(t, known, bright, before, after); d >= b/10 {
@@ -69,7 +69,7 @@ func TestNoiseHidesErrors(t *testing.T) {
 	}
 	// Texture that is no stronger than the noise is no loss of its own.
 	psy := known
-	psy.KeepTexture = true
+	psy.Texture = 1
 	if with, without := weigh(t, psy, dark, before, nil), weigh(t, known, dark, before, nil); with != without {
 		t.Errorf("vanished noise counts as texture: %v, not %v", with, without)
 	}
@@ -78,7 +78,7 @@ func TestNoiseHidesErrors(t *testing.T) {
 func TestTunedFrameMeetsBudget(t *testing.T) {
 	ctx, sensor := context.Background(), noise.Model{Gain: 4, Floor: 900}
 	for name, tuning := range map[string]Tuning{
-		"texture": {KeepTexture: true}, "noise": {Noise: sensor}, "both": {KeepTexture: true, Noise: sensor},
+		"texture": {Texture: 1}, "noise": {Noise: sensor, NoiseStrength: 1}, "both": {Texture: 1, Noise: sensor, NoiseStrength: 1},
 	} {
 		pkt := testclip.Packet(testclip.HQ)
 		budget := len(pkt) / 2

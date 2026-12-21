@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"path/filepath"
 	"runtime"
@@ -63,8 +64,8 @@ func writeSequence(ctx context.Context, src media.Source, input string, opt Opti
 	}
 	if opt.Audio && probe.HasAudio {
 		req := media.AudioRequest{Input: input, WAV: filepath.Join(res.OutDir, opt.outputName(input)+wavExt)}
-		if opt.MaxFrames > 0 && probe.FPS() > 0 {
-			req.Duration = framesDuration(res.Frames, probe.FPS())
+		if !opt.Range.IsWhole() && probe.FPS() > 0 {
+			req.Start, req.Duration = framesDuration(opt.Range.First, probe.FPS()), framesDuration(res.Frames, probe.FPS())
 		}
 		if err := src.ExtractAudio(ctx, req); err != nil {
 			return err
@@ -81,16 +82,13 @@ func newSequence(input string, opt Options, res *Result) *sequence {
 	if workers <= 0 {
 		workers = max(minAutoWorkers, min(runtime.NumCPU(), maxAutoWorkers))
 	}
-	total := res.Probe.Frames
-	if opt.MaxFrames > 0 && (total == 0 || opt.MaxFrames < total) {
-		total = opt.MaxFrames
-	}
 	return &sequence{
-		opt: opt, res: res, total: total, workers: workers,
+		opt: opt, res: res, total: opt.Range.Frames(res.Probe.Frames), workers: workers,
 		jobs: make(chan job, workers), free: make(chan []byte, workers+spareFrameBuffers),
 		fw: frameWriter{
 			outDir: res.OutDir, base: opt.outputName(input), probe: res.Probe, tc: opt.startTimecode(res.Probe),
-			compression: opt.Compression, keepTexture: opt.KeepTexture, camera: res.Camera, exposureOffset: opt.ExposureOffset,
+			compression: opt.Compression, texture: factor(opt.Texture), noiseStrength: factor(opt.Noise),
+			start: opt.Range.First, camera: res.Camera, exposureOffset: opt.ExposureOffset,
 		},
 	}
 }
@@ -112,11 +110,11 @@ func (o Options) startTimecode(p media.Probe) *timecode.TC {
 func (s *sequence) run(ctx context.Context, src media.Source, input string) error {
 	ctx, s.cancel = context.WithCancel(ctx)
 	defer s.cancel()
-	packets, err := src.Packets(ctx, input, s.opt.MaxFrames)
+	packets, err := src.Packets(ctx, input, s.opt.Range)
 	if err != nil {
 		return err
 	}
-	frames, err := src.Frames(ctx, input, s.opt.MaxFrames)
+	frames, err := src.Frames(ctx, input, s.opt.Range)
 	if err != nil {
 		s.cancel()
 		// The packet stream was just stopped by cancel; its error says only
@@ -192,6 +190,7 @@ func (s *sequence) read(ctx context.Context, packets, frames io.Reader) error {
 	reader := prr.NewPacketReader(bufio.NewReaderSize(packets, packetReadBuffer))
 	decoded := bufio.NewReaderSize(frames, decodeReadBuffer)
 	frameSize := 0
+	var crop image.Rectangle
 	for i := 0; ctx.Err() == nil; i++ {
 		pkt, err := reader.Next()
 		if errors.Is(err, io.EOF) {
@@ -208,20 +207,27 @@ func (s *sequence) read(ctx context.Context, packets, frames io.Reader) error {
 		if i == 0 {
 			s.res.Header = hdr
 			frameSize = size
+			if crop, err = s.opt.Crop.In(hdr); err != nil {
+				return err
+			}
 			for range cap(s.free) {
 				s.free <- make([]byte, size)
 			}
 		} else if size != frameSize {
 			return fmt.Errorf("frame %d: resolution changed mid-clip", i)
 		}
-		j := job{idx: i, hdr: hdr}
+		j := job{idx: i, hdr: hdr.Cropped(crop)}
 		select {
-		case j.buf = <-s.free:
+		case buf := <-s.free:
+			j.buf = buf[:frameSize] // a crop has shortened it
 		case <-ctx.Done():
 			return nil // run reports it
 		}
 		if _, err := io.ReadFull(decoded, j.buf); err != nil {
 			return fmt.Errorf("%w %d: %w", ErrDecode, i, err)
+		}
+		if crop != hdr.Bounds() {
+			j.buf = cropSensels(j.buf, hdr.Width, crop)
 		}
 		if i == 0 {
 			if err := s.prepare(j); err != nil {
@@ -237,7 +243,7 @@ func (s *sequence) read(ctx context.Context, packets, frames io.Reader) error {
 func (s *sequence) prepare(first job) error {
 	s.res.Color = s.fw.measureColor(first)
 	logColor(s.opt, first.hdr, s.res.Color, s.fw.auto)
-	if s.opt.NoiseAware {
+	if s.opt.Noise > 0 {
 		s.fw.measureNoise(first)
 		s.opt.logNoise(s.fw.noise)
 	}
@@ -263,7 +269,8 @@ func (o Options) logSize(fw *frameWriter, first job) error {
 	if err != nil {
 		return err
 	}
-	if size := EstimateSize(fw.probe, frameBytes, o.MaxFrames); size > 0 {
+	// first is cropped already.
+	if size := EstimateSize(fw.probe, frameBytes, Options{Range: o.Range}); size > 0 {
 		o.logf("estimated size: ≈ %s", FormatSize(size))
 		o.warnIfFull(size)
 	}
@@ -274,7 +281,7 @@ func (o Options) logSize(fw *frameWriter, first job) error {
 const wavExt = ".wav"
 
 // framesDuration is how long n frames last at fps, so audio trimmed to it
-// matches a -frames conversion.
+// matches a part of the clip.
 func framesDuration(n int, fps float64) time.Duration {
 	return time.Duration(float64(n) / fps * float64(time.Second))
 }

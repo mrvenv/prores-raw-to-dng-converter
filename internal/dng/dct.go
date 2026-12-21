@@ -53,7 +53,8 @@ func encodeDCT(f *Frame) (encodedImage, error) {
 // dctSettings quantise f with the table scaled by scale.
 func (f *Frame) dctSettings(scale float64) *dctjpeg.Settings {
 	return &dctjpeg.Settings{
-		Quant: dctjpeg.ScaledQuant(scale), KeepTexture: f.KeepTexture, NoiseSigma: f.curve(levels12).sigma(f.Noise),
+		Quant: dctjpeg.ScaledQuant(scale), Texture: f.Texture,
+		NoiseSigma: f.NoiseStrength * f.curve(levels12).sigma(f.Noise),
 	}
 }
 

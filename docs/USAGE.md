@@ -25,9 +25,11 @@ sent unless you agree; [Privacy](PRIVACY.md) lists what that is.
    each clip before and after, and the lines above **Save to** the size of the whole list.
    The app measures it on the first frame of each clip, so it appears after a few seconds.
 5. **Keep or skip the audio** with **Extract audio (WAV)**.
-6. **Leave Exposure on Automatic**, unless clips from your camera came out
+6. **Convert only a part**, if you like: pick it on the [timeline](#timeline) or
+   choose a [Crop](#crop).
+7. **Leave Exposure on Automatic**, unless clips from your camera came out
    too bright or too dark; see [Exposure](#exposure).
-7. **Press Convert.** Each clip has its own progress bar in the list; the one at
+8. **Press Convert.** Each clip has its own progress bar in the list; the one at
    the bottom of the window covers the whole list.
 
 If the output disk looks too small for the list, the app asks before it starts.
@@ -46,7 +48,8 @@ clip**, or pick one from the list:
 
 - **a part of the source**, such as `50%`;
 - **a size**, such as `30 GB`;
-- **`standard`**, the usual bitrate of ProRes RAW that is not HQ.
+- **`standard`**, the usual bitrate of ProRes RAW that is not HQ;
+- **`lossless`**, to copy the frames as they are, for [trimming and cropping](#trim-or-crop-without-loss).
 
 The result is one `.mov` file with the same frame rate, audio, timecode and camera
 metadata. White balance and ISO stay adjustable, as in the source, but you need
@@ -56,11 +59,42 @@ The clip loses fine detail and grain, more the smaller it gets, and what is lost
 brought back. Look at [Preview](#preview) first, and keep the source until you have
 checked the result. Compression, Exposure and Extract audio do not apply to this format.
 
+## Trim or crop without loss
+
+Long takes and open-gate clips are often archived whole only because cutting them
+would compress them again. This does not:
+
+1. Choose **ProRes RAW** and the size **`lossless`**.
+2. Set the start and end on the [timeline](#timeline), choose a [Crop](#crop), or both.
+3. Press **Convert**.
+
+The frames you keep are copied, so every pixel is the same as in the source. The sound,
+timecode and camera metadata are cut to match. CinemaDNG folders cannot be copied this
+way: they have no ProRes RAW frames yet.
+
+> [!WARNING]
+> This is new. Trimmed and cropped clips have not been checked in DaVinci Resolve or
+> Final Cut Pro yet. Open the result there before you delete a source.
+
+## Crop
+
+**Crop** keeps the middle of the picture in the chosen shape, for every clip in the list
+and in both formats. The preview dims what is left out.
+
+ProRes RAW stores the picture in tiles, and the crop follows their edges so that nothing
+has to be compressed again. In width it moves in steps of a tile, for example 256 pixels
+on a Panasonic GH7 and 128 on a Sony with an Atomos recorder, and in height in steps
+of 16. So the shape may be slightly off, though GH7 open gate at 5728×3024 gives exactly 16:9
+at 5376×3024.
+
 ## What to spend the size on
 
 Two options below the settings of both formats change where the detail goes, not how
 large the clip gets. Both are off at first and are remembered. An option is grey where it
 would change nothing. Compare in the preview, at 100% or closer.
+
+When an option is on, a slider below it sets how strongly it works. 100% is the usual
+strength; **Preserve texture** goes up to 200%, which can look rougher than the source.
 
 **Preserve texture (psy-RD)** keeps more grain and fine texture where compression would
 smooth it away; the grain is less exact in return. It is for **ProRes RAW**, where the
@@ -80,12 +114,13 @@ CinemaDNG on either side:
 With both on, grain that is no stronger than the sensor's noise is not kept: choose only
 **Preserve texture** if you want the grain.
 
-The names of such clips end in `-psy`, `-noise` or both, so you can keep versions side by side.
+The names of such clips end in `-psy`, `-noise` or both, with the strength if it is not 100%
+(`-psy150`), so you can keep versions side by side.
 
 ## Preview
 
-The middle of the window shows the first frame of the selected clip before you convert
-anything. On the left of the line is the original, on the right what the chosen settings
+The middle of the window shows a frame of the selected clip before you convert
+anything, the first one until you [move](#timeline). On the left of the line is the original, on the right what the chosen settings
 leave of it, with the size of one frame. *Limited by noise* means the clip cannot
 reach the chosen ratio without banding, so two modes may give the
 [same size](COMPRESSION.md#how-the-modes-differ).
@@ -106,6 +141,27 @@ The Resolve only modes take a few seconds to calculate. Colours are close to the
 result but not a match for DaVinci Resolve, which treats some cameras its own way.
 A GH7 clip, for example, opens there flat and grey. So check a camera new to you
 in Resolve on one short clip.
+
+## Timeline
+
+The bar below the preview is the length of the clip.
+
+- **Click or drag the upper half** to move through the clip.
+- **Play** shows it at its own speed, in lower detail and without sound; frames are skipped
+  if the computer cannot keep up. When you pause, the full frame and the comparison return.
+- **Drag the handles in the lower half**, or use **Set start** and **Set end**, to choose the
+  part to convert. The start and end you see are both kept. Each clip has its own part, and
+  the list shows how many frames it has. **Whole clip** undoes it.
+
+| Key | |
+| --- | --- |
+| Space | Play or pause |
+| ← → | One frame back or forward |
+| I, O | Set the start or the end to this frame |
+
+The parts are not remembered when you close the app, and cannot be changed during a
+conversion. The ratio compressions of CinemaDNG are set by the first frame you keep, so
+the sizes and the comparison, which go by the first frame of the clip, may differ a little.
 
 ## Exposure
 
@@ -161,6 +217,9 @@ A001_C003_prores-raw-50pct/
 └── metadata.json
 ```
 
+The name of a part of a clip ends in its first and last frame, counted from 0, and that of
+a cropped one in the shape: `A001_C003_prores-raw-lossless_f100-349_crop16to9`.
+
 `metadata.json` is for reference and tells the app the clip is finished; you do not
 need it to edit.
 
@@ -169,7 +228,7 @@ need it to edit.
 **Convert** skips clips that are already finished with the same settings, so after
 **Cancel** or a crash just press it again. A clip that stopped halfway starts over.
 
-- **Another format, size or compression** makes a new folder, so you can compare versions side
+- **Another format, size, compression, part or crop** makes a new folder, so you can compare versions side
   by side.
 - **Another exposure, audio setting or app version** converts the clip again and
   overwrites the frames in the existing folder.
@@ -217,6 +276,7 @@ camera it was.
 | `warning: the clip is converted without the noise model` | **Noise-aware** is on, but this is a ProRes RAW clip converted to ProRes RAW, or its first frame is too bright or too small to measure. |
 | `warning: the clip is not larger than … already` | The clip is copied without loss. |
 | `ERROR <clip>: …` | This clip failed; the others still convert. Often the clip is not ProRes RAW, or the disk is full. |
+| `a CinemaDNG clip has no ProRes RAW frames to copy` | The size is `lossless`, which is only for ProRes RAW clips. Choose another size. |
 | `choose ProRes RAW to convert it` | The clip is [a CinemaDNG folder](#cinemadng-to-prores-raw) and the format is CinemaDNG. |
 | `skip <path>: …` | This file or folder could not be read. |
 

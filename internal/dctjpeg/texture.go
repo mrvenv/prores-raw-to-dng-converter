@@ -56,7 +56,7 @@ func (s *Settings) keepTexture(coefs *[BlockArea]float64, block *[BlockArea]int3
 	before = max(before-hidden, 0)
 	vanished := func(after float64) float64 {
 		lost := before - max(after-hidden, 0)
-		return textureStrength * lost * lost / acCoeffs
+		return s.Texture * textureStrength * lost * lost / acCoeffs
 	}
 	if before <= max(after-hidden, 0) {
 		return

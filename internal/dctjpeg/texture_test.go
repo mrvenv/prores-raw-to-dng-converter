@@ -38,12 +38,12 @@ func TestKeepTexture(t *testing.T) {
 	const side, sigma = 128, 20
 	picture, q := grain(side, sigma), ScaledQuant(1)
 	plain := contrast(t, picture, side, Settings{Quant: q})
-	kept := contrast(t, picture, side, Settings{Quant: q, KeepTexture: true})
+	kept := contrast(t, picture, side, Settings{Quant: q, Texture: 1})
 	if kept < plain*1.05 || kept > sigma*1.1 {
 		t.Errorf("contrast %.1f of %d, plainly %.1f", kept, sigma, plain)
 	}
 	// All of it is noise, and known to be.
-	if noise := contrast(t, picture, side, Settings{Quant: q, KeepTexture: true, NoiseSigma: 2 * sigma}); noise != plain {
+	if noise := contrast(t, picture, side, Settings{Quant: q, Texture: 1, NoiseSigma: 2 * sigma}); noise != plain {
 		t.Errorf("noise was kept: contrast %.1f, plainly %.1f", noise, plain)
 	}
 }

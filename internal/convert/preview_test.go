@@ -91,7 +91,7 @@ func TestPanStopsAtEdges(t *testing.T) {
 func TestPreviewRestore(t *testing.T) {
 	p := greyPreview(t, media.Probe{})
 	for _, c := range dng.Compressions {
-		opt := Options{Compression: c, KeepTexture: true, NoiseAware: true}
+		opt := Options{Compression: c, Texture: 100, Noise: 100}
 		r, err := p.Restore(opt)
 		if err != nil || r.Size <= 0 || len(r.Data) != len(p.first.buf) {
 			t.Errorf("%v: size %d, %d bytes of data, err %v", c, r.Size, len(r.Data), err)
@@ -139,11 +139,11 @@ func TestShoulder(t *testing.T) {
 
 func TestRenderBlownHighlightIsWhite(t *testing.T) {
 	p := greyPreview(t, media.Probe{})
-	blown := make([]byte, len(p.first.buf))
+	blown := make([]byte, len(p.shown.buf))
 	for i := 0; i < len(blown); i += bytesPerSensel {
-		binary.LittleEndian.PutUint16(blown[i:], uint16(p.first.hdr.WhiteLevel()))
+		binary.LittleEndian.PutUint16(blown[i:], uint16(p.shown.hdr.WhiteLevel()))
 	}
-	p.first.buf = blown
+	p.shown.buf = blown
 	if c := centre(p, View{ExposureOffset: 1}); absDiff(c.R, c.G) > 1 || absDiff(c.B, c.G) > 1 || c.G < 250 {
 		t.Errorf("a blown highlight is %v, want white", c)
 	}

@@ -334,10 +334,10 @@ var curves sync.Map // curveKey -> *curve
 // sensor of f.
 func (f *Frame) curve(levels int) *curve {
 	key := curveKey{levels: levels, base: max(f.BlackLevel-curveFootroom, 0)}
-	if f.Noise.IsKnown() {
+	if f.Noise.IsKnown() && f.NoiseStrength > 0 {
 		// The curve starts below black, which lifts the signal already.
 		lift := f.Noise.Floor/max(f.Noise.Gain, f.Noise.Floor/maxSample16) - float64(f.BlackLevel-key.base)
-		key.lift = int(math.Round(max(lift, 0)))
+		key.lift = int(math.Round(f.NoiseStrength * max(lift, 0)))
 	}
 	if c, ok := curves.Load(key); ok {
 		return c.(*curve)

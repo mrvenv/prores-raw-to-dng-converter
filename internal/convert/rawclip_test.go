@@ -92,7 +92,7 @@ func TestConvertDNGClip(t *testing.T) {
 	}
 
 	// Other tuning makes another version of the same size.
-	opt.KeepTexture, opt.NoiseAware = true, true
+	opt.Texture, opt.Noise = 100, 100
 	tuned, err := Convert(context.Background(), src, input, opt)
 	if err != nil || tuned.Skipped {
 		t.Fatalf("tuned: %+v, %v", tuned, err)
@@ -104,7 +104,7 @@ func TestConvertDNGClip(t *testing.T) {
 	if again, err := Convert(context.Background(), src, input, opt); err != nil || !again.Skipped {
 		t.Errorf("tuned again: %+v, %v", again, err)
 	}
-	opt.KeepTexture, opt.NoiseAware = false, false
+	opt.Texture, opt.Noise = 0, 0
 
 	opt.Format = FormatCinemaDNG
 	if _, err := Convert(context.Background(), src, input, opt); !errors.Is(err, errOnlyProResRAW) {

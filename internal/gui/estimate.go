@@ -14,7 +14,7 @@ import (
 
 // dngSetting is the chosen one. Call it on the UI thread.
 func (u *ui) dngSetting() dngSetting {
-	return dngSetting{compressionByLabel(u.compression.Selected), isOn(u.keepTexture), isOn(u.noiseAware)}
+	return dngSetting{compressionByLabel(u.compression.Selected), u.keepTexture.percent(), u.noiseAware.percent()}
 }
 
 // clipSize is the expected size of c in the chosen format, or 0 while it is
@@ -23,18 +23,20 @@ func (u *ui) clipSize(c *clip) int64 {
 	if c.probe == nil {
 		return 0
 	}
+	opt := convert.Options{Range: c.part, Crop: u.selectedCrop()}
 	if u.selectedFormat() == convert.FormatProResRAW {
 		target, err := transrate.ParseTarget(u.target.Text)
 		if err != nil {
 			return 0 // still being typed; run explains it
 		}
-		return convert.EstimateProResRAW(*c.probe, c.sourceSize, target)
+		opt.Target = target
+		return convert.EstimateProResRAW(*c.probe, c.sourceSize, opt)
 	}
 	frameBytes := c.frameBytes[u.dngSetting()]
 	if frameBytes == 0 {
 		return 0
 	}
-	return convert.EstimateSize(*c.probe, frameBytes, 0)
+	return convert.EstimateSize(*c.probe, frameBytes, opt)
 }
 
 // isMeasuring reports whether the size of c is being measured. Call it on
