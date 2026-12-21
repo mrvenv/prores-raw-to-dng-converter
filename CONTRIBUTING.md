@@ -154,8 +154,9 @@ same bytes; Atomos recorders end about 4% of tiles with a spare code, so there o
 the coefficients match. Two things to know:
 
 - After the last non-zero coefficient the stream just stops, and zeros pad the byte.
-  FFmpeg 9.0.2 reads that padding as extra coefficients of +1, so its picture differs
-  from ours in a few blocks. We end tiles as cameras do.
+  FFmpeg 9.0.2 reads that padding as extra coefficients of +1, so an unpatched
+  FFmpeg differs from us in a few blocks; the [bundled one](#bundled-ffmpeg) has a fix.
+  We end tiles as cameras do.
 - FFmpeg's C decoder adds 1 to every DC coefficient, its shader does not. We
   requantise DC without it: Apple's own render of a clip and its half-size copy
   have the same mean colour within 0.15 of 255 levels.
@@ -325,8 +326,13 @@ checksum, configure flags), as the LGPL requires. `--disable-autodetect` turns
 threading off too, so the script enables it per platform (pthreads, Win32
 threads on Windows): without it the decoder runs on one core.
 
-CI caches the build per platform, keyed by the script's hash: changing the
-version, the flags or the script rebuilds it. When the pipeline starts using a
+`scripts/ffmpeg-patches/` holds fixes the pinned version lacks; the script applies
+them, and each archive ships them as `ffmpeg-*.patch`. `prores_raw-padding.patch`
+stops the ProRes RAW decoder from reading padding as coefficients. Delete a patch
+once FFmpeg has the fix: the build stops when one no longer applies.
+
+CI caches the build per platform, keyed by the hash of the script and the patches:
+changing the version, the flags, the script or a patch rebuilds it. When the pipeline starts using a
 new codec, muxer or filter, add it to `CONFIGURE_FLAGS` in the script.
 
 ### Building an archive locally
@@ -338,7 +344,7 @@ make dist       # dist/rawconv-<VERSION>-dev-<os>-<arch>.zip / .tar.xz
 ```
 
 On Windows run these from an MSYS2 MINGW64 shell with `make`, `zip`, `curl`
-and `mingw-w64-x86_64-gcc` installed.
+`patch` and `mingw-w64-x86_64-gcc` installed.
 
 ### Release files
 
@@ -348,6 +354,7 @@ and `mingw-w64-x86_64-gcc` installed.
 | `internal/version` | The variable the version is linked into |
 | `FyneApp.toml`, `Icon.png` | App name, ID and icon for `fyne package` |
 | `scripts/build-ffmpeg.sh` | Builds the bundled ffmpeg |
+| `scripts/ffmpeg-patches/` | Fixes applied to its source |
 | `scripts/code-changed.sh` | Tells whether there is anything new to release |
 | `scripts/package.sh` | Builds the archive for the current platform |
 | `.github/workflows/ci.yml` | gofmt, vet, `go test -race` on PRs and before every release |
