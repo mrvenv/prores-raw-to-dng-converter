@@ -15,6 +15,11 @@ import (
 	"rawconv/internal/dng"
 )
 
+// near reports whether two lengths differ by no more than tolerance.
+func near(got, want, tolerance float32) bool {
+	return math.Abs(float64(got-want)) <= float64(tolerance)
+}
+
 // addTestClips queues empty files with the given names.
 func addTestClips(t *testing.T, u *ui, names ...string) {
 	t.Helper()
@@ -85,27 +90,29 @@ func TestAddDNGFolder(t *testing.T) {
 func TestPanesKeepTheirSize(t *testing.T) {
 	u := newTestUI(t)
 	const tolerance = 8 // the thickness of Fyne's divider
-	near := func(got, want float64) bool { return math.Abs(got-want) <= tolerance }
 	for _, size := range []fyne.Size{{Width: 1200, Height: 800}, {Width: 2500, Height: 1400}, {Width: 1300, Height: 900}} {
 		u.win.Resize(size)
-		list, log := float64(u.listSplit.split.Leading.Size().Width), float64(u.logSplit.split.Trailing.Size().Height)
-		if !near(list, listWidth) || !near(log, logHeight) {
+		list, log := u.listSplit.split.Leading.Size().Width, u.logSplit.split.Trailing.Size().Height
+		if !near(list, listWidth, tolerance) || !near(log, logHeight, tolerance) {
 			t.Errorf("at %v the list is %v wide and the log %v high", size, list, log)
 		}
 	}
 	u.listSplit.split.SetOffset(0.5)
-	dragged := u.listSplit.size()
+	dragged := float32(u.listSplit.size())
 	u.win.Resize(fyne.NewSize(1700, 900))
-	if !near(u.listSplit.size(), dragged) {
+	if !near(float32(u.listSplit.size()), dragged, tolerance) {
 		t.Errorf("the list is %v wide, want %v as dragged", u.listSplit.size(), dragged)
 	}
 	u.saveLayout()
-	if got := u.app.Preferences().Float(prefListWidth); !near(got, dragged) {
+	if got := float32(u.app.Preferences().Float(prefListWidth)); !near(got, dragged, tolerance) {
 		t.Errorf("remembered %v, want %v", got, dragged)
 	}
 }
 
 func TestPickerFollowsWindow(t *testing.T) {
+	// On arm64 Go fuses a multiplication and a subtraction into one rounding,
+	// so the same sum done here and in Fyne may differ in the last bit.
+	const tolerance = 0.01
 	u := newTestUI(t)
 	d := dialog.NewFolderOpen(func(fyne.ListableURI, error) {}, u.win)
 	u.win.Resize(fyne.NewSize(1200, 800))
@@ -115,8 +122,10 @@ func TestPickerFollowsWindow(t *testing.T) {
 		popUp := test.WidgetRenderer(u.win.Canvas().Overlays().Top().(fyne.Widget)).Objects()[1]
 		covered := fyne.NewSize(size.Width*pickerPart, size.Height*pickerPart)
 		corner := fyne.NewPos((size.Width-covered.Width)/2, (size.Height-covered.Height)/2)
-		if popUp.Size() != covered || popUp.Position() != corner {
-			t.Errorf("in a window of %v the dialog is %v at %v", size, popUp.Size(), popUp.Position())
+		got, at := popUp.Size(), popUp.Position()
+		if !near(got.Width, covered.Width, tolerance) || !near(got.Height, covered.Height, tolerance) ||
+			!near(at.X, corner.X, tolerance) || !near(at.Y, corner.Y, tolerance) {
+			t.Errorf("in a window of %v the dialog is %v at %v, want %v at %v", size, got, at, covered, corner)
 		}
 	}
 	d.Hide()

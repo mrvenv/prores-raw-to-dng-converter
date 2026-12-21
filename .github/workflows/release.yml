@@ -45,6 +45,7 @@ permissions:
 
 env:
   FYNE_TOOLS_VERSION: v1.7.4
+  # One directory per platform, committed by ffmpeg.yml.
   FFMPEG_DIR: third_party/ffmpeg
   DIST_DIR: dist
 
@@ -133,6 +134,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Check that the bundled ffmpeg is up to date
+        run: |
+          built_from="$(cat "$FFMPEG_DIR/BUILT_FROM" || true)"
+          if [[ "$built_from" != "$(git rev-parse HEAD:scripts/build-ffmpeg.sh)" ]]; then
+            echo "::error::$FFMPEG_DIR was not built by this scripts/build-ffmpeg.sh; wait for the Build ffmpeg workflow, or run it"
+            exit 1
+          fi
+
       - name: Resolve version from VERSION
         id: resolve
         env:
@@ -163,7 +172,8 @@ jobs:
 
   build:
     name: Build (${{ matrix.platform }})
-    needs: [platforms, check, version]
+    # Does not wait for check, which takes as long as a build: publish does.
+    needs: [platforms, version]
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
@@ -174,9 +184,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
+          cache-name: ${{ matrix.platform }}
 
       - name: Set up MSYS2 (Windows)
         if: runner.os == 'Windows'
@@ -184,7 +194,7 @@ jobs:
         with:
           msystem: MINGW64
           path-type: inherit
-          install: make diffutils zip curl mingw-w64-x86_64-gcc
+          install: zip mingw-w64-x86_64-gcc
 
       - name: Install Fyne system libraries (Linux)
         if: runner.os == 'Linux'
@@ -197,17 +207,6 @@ jobs:
       - name: Test
         run: go test ./...
 
-      - name: Restore ffmpeg
-        id: ffmpeg-cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.FFMPEG_DIR }}
-          key: ffmpeg-${{ matrix.platform }}-${{ hashFiles('scripts/build-ffmpeg.sh') }}
-
-      - name: Build ffmpeg
-        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
-        run: scripts/build-ffmpeg.sh "$FFMPEG_DIR"
-
       - name: Install the fyne tool
         run: go install "fyne.io/tools/cmd/fyne@${FYNE_TOOLS_VERSION}"
 
@@ -215,7 +214,8 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
-        run: scripts/package.sh "$VERSION" "$FFMPEG_DIR" "$DIST_DIR"
+          PLATFORM: ${{ matrix.platform }}
+        run: scripts/package.sh "$VERSION" "$FFMPEG_DIR/$PLATFORM" "$DIST_DIR"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -225,7 +225,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [version, build]
+    needs: [version, check, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write

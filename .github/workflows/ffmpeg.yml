@@ -1,0 +1,89 @@
+# Builds the ffmpeg that releases bundle, for every platform, and commits it to
+# third_party/ffmpeg on the branch it runs on. Runs only when the build itself
+# changes; see CONTRIBUTING.md, "Bundled ffmpeg".
+name: Build ffmpeg
+
+on:
+  push:
+    branches: ['**']
+    paths: [scripts/build-ffmpeg.sh, .github/workflows/ffmpeg.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: ffmpeg-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FFMPEG_DIR: third_party/ffmpeg
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    strategy:
+      matrix:
+        # The same runners as in release.yml.
+        include:
+          - { platform: macos-arm64, os: macos-latest, shell: bash }
+          - { platform: macos-amd64, os: macos-15-intel, shell: bash }
+          - { platform: linux-amd64, os: ubuntu-22.04, shell: bash }
+          - { platform: windows-amd64, os: windows-latest, shell: 'msys2 {0}' }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up MSYS2 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: make diffutils curl mingw-w64-x86_64-gcc
+
+      - name: Build ffmpeg
+        run: scripts/build-ffmpeg.sh "$RUNNER_TEMP/ffmpeg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: ${{ runner.temp }}/ffmpeg
+          if-no-files-found: error
+
+  commit:
+    name: Commit the binaries
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the rebase needs the history
+
+      # Without a name every artifact lands in a directory called after it.
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ env.FFMPEG_DIR }}
+
+      - name: Commit
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          # Artifacts lose the executable bit.
+          chmod +x "$FFMPEG_DIR"/*/ffmpeg "$FFMPEG_DIR"/*/ffprobe "$FFMPEG_DIR"/*/*.exe
+          git rev-parse HEAD:scripts/build-ffmpeg.sh > "$FFMPEG_DIR/BUILT_FROM"
+          git add "$FFMPEG_DIR"
+          if git diff --cached --quiet; then
+            echo "Nothing changed"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the bundled ffmpeg binaries"
+          git pull --rebase origin "$BRANCH"
+          git push origin "HEAD:$BRANCH"

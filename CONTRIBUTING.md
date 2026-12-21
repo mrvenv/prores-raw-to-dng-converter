@@ -25,14 +25,13 @@ Requirements:
 * Go (version in `go.mod`) and a C compiler: the GUI uses cgo/OpenGL (Xcode
   command line tools on macOS, MinGW-w64 on Windows, `libgl1-mesa-dev xorg-dev
   libxkbcommon-dev libwayland-dev` on Linux: the GUI supports both X11 and Wayland).
-* ffmpeg 8.0+ with the `prores_raw` decoder. `make ffmpeg` builds the same
-  minimal one the releases bundle into `third_party/ffmpeg`.
+* ffmpeg 8.0+ with the `prores_raw` decoder. The minimal one the
+  releases bundle is in `third_party/ffmpeg/<platform>`.
 
 ```sh
-make ffmpeg           # third_party/ffmpeg
 make build            # bin/rawconv (GUI), bin/rawconv-cli, bin/prrinfo
 make test
-make dev              # build and open the app with third_party/ffmpeg
+make dev              # build and open the app with the bundled ffmpeg
 go run ./cmd/prrinfo -n 1 clip.mov   # frame header and derived DNG colour, no ffmpeg needed
 ```
 
@@ -402,15 +401,18 @@ the inverse DCT exact to about 2 of 65535. `internal/prr/pixels.go` is a port of
 same inverse DCT, so when FFmpeg changes it, port the change and compare the sensels
 again.
 
-CI caches the build per platform, keyed by the script's hash: changing the
-version, the flags or the script rebuilds it. When the pipeline starts using a
+The binaries are committed, one directory per platform under
+`third_party/ffmpeg`, so a release does not build them. Pushing a change to the
+script starts the Build ffmpeg workflow (`ffmpeg.yml`), which builds all four and
+commits them to the same branch; pull afterwards. `BUILT_FROM` holds the git hash of the script they
+were built by, and a release stops if it is not the current one. Every rebuild
+adds about 12 MB to the history, so change the script only when needed. When the pipeline starts using a
 new codec, muxer or filter, add it to `CONFIGURE_FLAGS` in the script.
 
 ### Building an archive locally
 
 ```bash
 go install fyne.io/tools/cmd/fyne@latest
-make ffmpeg     # third_party/ffmpeg
 make dist       # dist/rawconv-<VERSION>-dev-<os>-<arch>.zip / .tar.xz
 ```
 
@@ -427,5 +429,7 @@ and `mingw-w64-x86_64-gcc` installed.
 | `scripts/build-ffmpeg.sh` | Builds the bundled ffmpeg |
 | `scripts/code-changed.sh` | Tells whether there is anything new to release |
 | `scripts/package.sh` | Builds the archive for the current platform |
-| `.github/workflows/ci.yml` | gofmt, vet, `go test -race` on PRs and before every release |
+| `.github/workflows/ci.yml` | gofmt, vet, `go test -race` on PRs and during every release, which is published only if they pass |
+| `.github/workflows/ffmpeg.yml` | Builds the bundled ffmpeg for every platform and commits it |
+| `.github/actions/setup-go` | Go for the workflows, with a build cache that every successful run renews |
 | `.github/workflows/release.yml` | Version, build matrix with tests on every platform, GitHub release |

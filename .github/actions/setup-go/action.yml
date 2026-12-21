@@ -1,0 +1,37 @@
+# Installs Go and restores the module and build caches. The cache of
+# actions/setup-go is not used: it is never renewed until go.mod changes, while
+# compiling Fyne's C code from scratch takes minutes on every platform.
+name: Set up Go
+description: Go from go.mod with a build cache that every successful run renews
+
+inputs:
+  cache-name:
+    description: Separates the caches of jobs that build differently
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+        cache: false
+
+    # Fixed directories, so that every shell on Windows uses the cached ones.
+    - name: Choose cache directories
+      shell: bash
+      run: |
+        echo "GOCACHE=${RUNNER_TEMP}/go-build" >> "$GITHUB_ENV"
+        echo "GOMODCACHE=${RUNNER_TEMP}/go-mod" >> "$GITHUB_ENV"
+
+    # A cache cannot be overwritten, so each run saves its own and starts from
+    # the newest one before it.
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ${{ runner.temp }}/go-build
+          ${{ runner.temp }}/go-mod
+        key: go-${{ inputs.cache-name }}-${{ hashFiles('go.mod') }}-${{ github.run_id }}
+        restore-keys: |
+          go-${{ inputs.cache-name }}-${{ hashFiles('go.mod') }}-
+          go-${{ inputs.cache-name }}-

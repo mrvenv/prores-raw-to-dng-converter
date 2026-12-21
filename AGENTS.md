@@ -154,7 +154,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 
 - The version is set only in `VERSION` and reaches code only through `internal/version.Version` (linked with `-ldflags -X`); nothing else hard-codes a version.
 - A push to `main` publishes a release, a push to `dev` a beta (the push and pull-request triggers are commented out for now: workflows run only by hand); after a release, `VERSION` is bumped before anything else lands (`CONTRIBUTING.md`, "Releasing").
-- The bundled ffmpeg is built only by `scripts/build-ffmpeg.sh`; archives are built only by `scripts/package.sh`. Workflows and the `Makefile` call these scripts and hold no build logic of their own.
+- The bundled ffmpeg is built only by `scripts/build-ffmpeg.sh` and committed to `third_party/ffmpeg/<platform>/` only by `.github/workflows/ffmpeg.yml`, which runs when the script changes; a release uses the committed binaries and stops if they are older than the script. Archives are built only by `scripts/package.sh`. Workflows and the `Makefile` call these scripts and hold no build logic of their own. Workflows set up Go through `.github/actions/setup-go`, which keeps the build cache.
 - When the pipeline starts using a new ffmpeg codec, muxer or filter, it is added to `CONFIGURE_FLAGS` in `scripts/build-ffmpeg.sh`, or the released app will lack it.
 - rawconv is GPL 3.0 (`LICENSE`). A new dependency must be GPL-3.0-compatible (MIT, BSD, Apache-2.0, LGPL, GPL-3.0); anything bundled into an archive ships with its own license file next to it.
 - Shell scripts start with `set -euo pipefail`, name their constants with `readonly`, and are English like the rest.
@@ -190,9 +190,11 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `LICENSE`            | GPL 3.0 for rawconv; shipped in every release archive. Bundled ffmpeg is LGPL 2.1, Fyne BSD 3-Clause |
 | `FyneApp.toml`, `Icon.png` | App name, ID and icon for `fyne package`                                                      |
 | `scripts/`           | `build-ffmpeg.sh` (static LGPL ffmpeg from pinned source), `package.sh` (release archive), `code-changed.sh` (is there anything to release)           |
-| `.github/workflows/` | `ci.yml` (gofmt, vet, race tests on PRs), `release.yml` (release on `main`, beta on `dev`)          |
+| `.github/workflows/` | `ci.yml` (gofmt, vet, race tests on PRs), `release.yml` (release on `main`, beta on `dev`), `ffmpeg.yml` (builds and commits the bundled ffmpeg) |
+| `.github/actions/setup-go/` | Go with a build cache every run renews, for all workflows |
 | `.github/ISSUE_TEMPLATE/` | Issue forms: bug report, camera report                                                        |
-| `bin/`, `dist/`, `samples/`, `third_party/` | Build output, release archives, sample clips, bundled ffmpeg: git-ignored, never committed |
+| `third_party/ffmpeg/` | The bundled ffmpeg per platform, committed by `ffmpeg.yml`; `BUILT_FROM` is the git hash of the script that built it |
+| `bin/`, `dist/`, `samples/`, `third_party/src/` | Build output, release archives, sample clips, ffmpeg source: git-ignored, never committed |
 | `internal/convert/`  | The pipeline: `convert.go` options and `Convert`; `sequence.go` CinemaDNG output (streams, workers, audio) and `framewriter.go` one frame of it; `recompress.go` ProRes RAW output from a `rawClip` (`rawclip.go`: a movie or a DNG folder); `format.go` formats, names and which clips each `Accepts`; `exposure.go` the exposure setting; `meta.go` reads camera/recorder/ISO/shutter/aperture/date from QuickTime tags and writes `metadata.json`; `finished.go` skips finished conversions; `crop.go` the part of the picture to keep; `preview.go`, `player.go`, `render.go` load, compress and draw a frame, and read any frame quickly |
 | `internal/media/`    | What a clip is: `Probe`, `Stream`, `AudioRequest`, `Range` (a part of its frames) and the `Source` interface that reads one          |
 | `internal/color/`    | Colour between ProRes RAW headers and DNG tags, both ways; measured white balance and exposure (`auto.go`); exposure offset of each checked camera (`camera.go`) |
@@ -231,7 +233,7 @@ go run ./cmd/rawconv-cli [flags] clip.mov   # run the CLI
 go run ./cmd/prrinfo -n 2 clip.mov          # dump frame headers
 make build                                  # bin/rawconv, bin/rawconv-cli, bin/prrinfo
 make dev                                    # build and open the app with the bundled ffmpeg
-make ffmpeg                                 # build the bundled ffmpeg into third_party/ffmpeg
+make ffmpeg                                 # rebuild this platform's bundled ffmpeg, to try a change to its script
 make dist                                   # release archive for this platform into dist/
 ```
 

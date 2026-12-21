@@ -3,5 +3,5 @@ samples/
 out/
 *.dng
 .DS_Store
-third_party/
+third_party/src/
 dist/
