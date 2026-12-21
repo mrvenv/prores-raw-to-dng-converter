@@ -147,3 +147,26 @@ func TestRenderBlownHighlightIsWhite(t *testing.T) {
 		t.Errorf("a blown highlight is %v, want white", c)
 	}
 }
+
+// Zooming keeps the detail under the pointer in its place.
+func TestZoomAt(t *testing.T) {
+	p := greyPreview(t, ffmpeg.Probe{})
+	const size, x, y = 32, 20, 12
+	v := View{Zoom: 1, CenterX: 0.5, CenterY: 0.5}
+	under := func(v View) (float64, float64) {
+		vp := p.viewport(size, size, v)
+		return vp.x + x*vp.scale, vp.y + y*vp.scale
+	}
+	wantX, wantY := under(v)
+	zoomed := p.ZoomAt(v, size, size, x, y, 2)
+	gotX, gotY := under(zoomed)
+	if zoomed.Zoom != 2 || math.Abs(gotX-wantX) > 1e-9 || math.Abs(gotY-wantY) > 1e-9 {
+		t.Errorf("zoom %v shows %v, %v under the pointer, want %v, %v", zoomed.Zoom, gotX, gotY, wantX, wantY)
+	}
+	if got := p.ZoomAt(v, size, size, x, y, 1000).Zoom; got != maxZoom {
+		t.Errorf("zoomed in to %v, want %v", got, maxZoom)
+	}
+	if got := p.ZoomAt(v, size, size, x, y, 0.01).Zoom; got != 0 {
+		t.Errorf("zoomed out to %v, want the whole frame", got)
+	}
+}

@@ -1,0 +1,49 @@
+package mov
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestCreate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.mov")
+	out, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := NewCreator(out, Clip{Width: 64, Height: 32, Tag: TagProResRAWHQ, TimeScale: 30000, FrameTime: 1001, FirstFrame: 107892})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := packets(100, 7, 250)
+	for _, f := range frames {
+		if err := c.WriteFrame(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := parse(t, file)
+	if m.Tag != TagProResRAWHQ || len(m.Samples) != len(frames) {
+		t.Fatalf("tag %q, %d samples", m.Tag, len(m.Samples))
+	}
+	for i, s := range m.Samples {
+		if got, err := m.ReadSample(s); err != nil || !bytes.Equal(got, frames[i]) {
+			t.Errorf("frame %d is wrong (%v)", i, err)
+		}
+	}
+	offsets, err := readOffsets(sampleTable(m.tracks()[1]))
+	if err != nil || len(offsets) != 1 || !bytes.Equal(file[offsets[0]:offsets[0]+4], u32(107892)) {
+		t.Errorf("the timecode is wrong: %v, %v", offsets, err)
+	}
+}

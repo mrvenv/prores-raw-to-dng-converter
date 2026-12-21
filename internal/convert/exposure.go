@@ -3,6 +3,8 @@ package convert
 import (
 	"fmt"
 	"math"
+
+	"rawconv/internal/dng"
 )
 
 // MaxExposureOffset bounds Options.ExposureOffset, in stops either way.
@@ -61,4 +63,14 @@ func exposureSummary(camera CameraInfo, user float64) string {
 		origin += fmt.Sprintf("; your setting adds %+.1f", user)
 	}
 	return fmt.Sprintf("exposure offset: %+.1f stops (%s)", stops+user, origin)
+}
+
+// clipExposure is the clip's own exposure in stops, given a DNG frame made
+// from it: without what frameWriter added for the camera. An offset the user
+// chose stays, as nothing in the file tells it apart.
+func clipExposure(f *dng.Frame) float64 {
+	if f.Software != Software {
+		return f.BaselineExposure
+	}
+	return f.BaselineExposure - cameraExposureOffsets[f.UniqueCameraModel]
 }

@@ -148,6 +148,29 @@ func (p *Preview) Pan(v View, w, h int, dx, dy float64) View {
 	return v
 }
 
+// maxZoom is as close as ZoomAt gets; single sensels are plain to see there.
+const maxZoom = 8
+
+// ZoomAt magnifies v, shown w by h pixels large, by factor around the picture
+// pixel (x, y), which keeps showing the same detail. It zooms out no further
+// than the whole frame.
+func (p *Preview) ZoomAt(v View, w, h int, x, y, factor float64) View {
+	if w <= 0 || h <= 0 || factor <= 0 {
+		return v
+	}
+	before := p.viewport(w, h, v)
+	fit := 1 / p.viewport(w, h, View{}).scale
+	v.Zoom = min(factor/before.scale, max(maxZoom, fit))
+	if v.Zoom <= fit {
+		v.Zoom = 0
+		return v
+	}
+	c, scale := p.crop(), 1/v.Zoom
+	v.CenterX = (before.x + x*before.scale + (float64(w)/2-x)*scale - float64(c.Min.X)) / float64(c.Dx())
+	v.CenterY = (before.y + y*before.scale + (float64(h)/2-y)*scale - float64(c.Min.Y)) / float64(c.Dy())
+	return p.Pan(v, w, h, 0, 0) // keeps the picture inside the frame
+}
+
 // Render draws the frame w by h pixels large. The colour is close to what
 // the clip is meant to look like, not a match for Resolve's own rendering.
 func (p *Preview) Render(w, h int, v View) *image.RGBA {

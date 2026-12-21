@@ -1,8 +1,10 @@
 package convert
 
 import (
+	"fmt"
 	"math"
 
+	"rawconv/internal/dng"
 	"rawconv/internal/prr"
 )
 
@@ -119,4 +121,36 @@ func ColorFromHeader(h prr.Header, auto AutoColor) ColorInfo {
 	}
 	ci.ColorMatrix1 = cm
 	return ci
+}
+
+// HeaderFromDNG is the ProRes RAW frame header that describes f, the
+// inverse of ColorFromHeader. The header names no vendor.
+func HeaderFromDNG(f *dng.Frame) (prr.Header, error) {
+	neutral := f.AsShotNeutral
+	if !validFactor(neutral[0]) || !validFactor(neutral[1]) || !validFactor(neutral[2]) {
+		return prr.Header{}, fmt.Errorf("the DNG has no usable white balance: %v", neutral)
+	}
+	h := prr.Header{
+		Width: f.Width, Height: f.Height, SenselValueRange: f.WhiteLevel - f.BlackLevel,
+		CropLeft: f.CropX, CropTop: f.CropY, CropRight: f.Width - f.CropX - f.CropW, CropBottom: f.Height - f.CropY - f.CropH,
+		WBRed: neutral[1] / neutral[0], WBBlue: neutral[1] / neutral[2], Gain: math.Exp2(clipExposure(f)),
+	}
+	if f.BlackLevel != h.BlackLevel() {
+		return prr.Header{}, fmt.Errorf("a black level of %d is not supported", f.BlackLevel)
+	}
+	// ProRes RAW's matrix takes white-balanced colours, DNG's gives raw ones.
+	balanced := mat3(f.ColorMatrix1)
+	for i := range 3 {
+		balanced[i] *= h.WBRed
+		balanced[6+i] *= h.WBBlue
+	}
+	toXYZ, ok := balanced.inverse()
+	if !ok {
+		return prr.Header{}, fmt.Errorf("the DNG's colour matrix cannot be inverted: %v", f.ColorMatrix1)
+	}
+	white := toXYZ.mulVec([3]float64{1, 1, 1})
+	for i := range toXYZ {
+		h.ColorMatrix[i] = toXYZ[i] / white[1] // white has a Y of 1
+	}
+	return h, nil
 }
