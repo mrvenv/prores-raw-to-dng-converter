@@ -20,6 +20,8 @@ type Clip struct {
 	DropFrame  bool
 	// Audio is nil for a movie without sound.
 	Audio *Audio
+	// Metadata describes the shot, in the order given; it may be empty.
+	Metadata []Metadata
 }
 
 // Audio describes uncompressed sound: big-endian PCM, interleaved.
@@ -151,7 +153,11 @@ func (c *Creator) movie() *atom {
 	}
 	header := leaf("mvhd", u32(0, 0, 0, c.clip.TimeScale, c.duration(), unityScale), u16(volumeFull), make([]byte, 10),
 		matrix, make([]byte, 24), u32(audioTrack+1))
-	return &atom{kind: typeMovie, children: append([]*atom{header}, tracks...)}
+	children := append([]*atom{header}, tracks...)
+	if len(c.clip.Metadata) > 0 {
+		children = append(children, metadataAtom(c.clip.Metadata))
+	}
+	return &atom{kind: typeMovie, children: children}
 }
 
 func (c *Creator) video() *atom {

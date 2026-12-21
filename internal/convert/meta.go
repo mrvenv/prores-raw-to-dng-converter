@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"rawconv/internal/cdng"
 	"rawconv/internal/color"
 	"rawconv/internal/media"
 )
@@ -126,8 +127,8 @@ func cameraInfoFromProbe(p media.Probe) CameraInfo {
 }
 
 // metadataFileName is the sidecar that keeps every source tag, including
-// those DNG has no field for.
-const metadataFileName = "metadata.json"
+// those DNG has no field for; cdng reads them back from it.
+const metadataFileName = cdng.MetadataFile
 
 const metadataPerm = 0o644
 

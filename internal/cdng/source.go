@@ -11,13 +11,6 @@ import (
 	"rawconv/internal/media"
 )
 
-// Tags the probe names the camera and program with, as a QuickTime clip does.
-const (
-	tagMake    = "com.apple.quicktime.make"
-	tagModel   = "com.apple.quicktime.model"
-	tagEncoder = "encoder"
-)
-
 // Source is a media.Source that reads CinemaDNG folders itself and leaves
 // every other clip to Movies.
 type Source struct{ Movies media.Source }
@@ -41,12 +34,7 @@ func (c *Clip) probe() media.Probe {
 	p := media.Probe{
 		Codec: media.CinemaDNGCodec, Width: f.Width, Height: f.Height, Frames: len(c.frames),
 		FrameRateN: f.FrameRateN, FrameRateD: f.FrameRateD, HasAudio: c.audio != "",
-		FormatTags: map[string]string{},
-	}
-	for tag, value := range map[string]string{tagMake: f.Make, tagModel: f.Model, tagEncoder: f.Software} {
-		if value != "" {
-			p.FormatTags[tag] = value
-		}
+		FormatTags: c.tags(),
 	}
 	if fps := p.FPS(); fps > 0 {
 		p.Duration = float64(p.Frames) / fps

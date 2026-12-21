@@ -220,8 +220,10 @@ A001_C003_prores-raw-50pct/
 The name of a part of a clip ends in its first and last frame, counted from 0, and that of
 a cropped one in the shape: `A001_C003_prores-raw-lossless_f100-349_crop16to9`.
 
-`metadata.json` is for reference and tells the app the clip is finished; you do not
-need it to edit.
+`metadata.json` tells the app the clip is finished; you do not need it to edit. Keep it
+next to the DNG frames if you may convert them to ProRes RAW later: the camera's name and
+settings, such as V-Log, come from it. Without them, DaVinci Resolve may pick the wrong gamma for
+the clip; choose the right one in the **Camera RAW** settings then.
 
 ## Convert again
 
