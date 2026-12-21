@@ -1,0 +1,6 @@
+The ffmpeg and ffprobe binaries in this package are FFmpeg 9.1,
+licensed under the GNU Lesser General Public License 2.1 (ffmpeg-LICENSE.txt).
+
+Source: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+SHA-256: 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+Configured with: --disable-everything --disable-autodetect --disable-doc --disable-network --disable-x86asm --enable-static --disable-shared --enable-ffmpeg --enable-ffprobe --enable-swscale --enable-swresample --enable-decoder=prores_raw,aac,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le --enable-encoder=rawvideo,pcm_s24le --enable-demuxer=mov --enable-muxer=rawvideo,data,wav --enable-protocol=file,pipe --enable-filter=scale,format,null,anull,aformat,aresample,trim,atrim --enable-pthreads
