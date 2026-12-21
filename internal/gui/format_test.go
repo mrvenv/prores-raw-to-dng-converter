@@ -1,4 +1,4 @@
-package main
+package gui
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"rawconv/internal/convert"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/mov"
 	"rawconv/internal/testclip"
 )
@@ -52,7 +52,7 @@ func TestFormatShowsItsSettings(t *testing.T) {
 func TestProResRAWEstimateAndSpace(t *testing.T) {
 	u := newTestUI(t)
 	u.format.SetSelected(convert.FormatProResRAW.Label())
-	probe := &ffmpeg.Probe{Width: 5728, Height: 3024, Frames: 100}
+	probe := &media.Probe{Width: 5728, Height: 3024, Frames: 100}
 	u.clips = []*clip{{path: "a.mov", probe: probe, sourceSize: 60e9}, {path: "b.mov"}}
 	u.updateEstimate()
 	if want := "60.0 GB → ≈ 30.0 GB\n1 clip (+1 not measured yet)"; u.estimate.Text != want {
@@ -85,11 +85,11 @@ type movieSource struct {
 	pkt []byte
 }
 
-func (s movieSource) Packets(context.Context, string, int) (ffmpeg.Stream, error) {
+func (s movieSource) Packets(context.Context, string, int) (media.Stream, error) {
 	return byteStream{strings.NewReader(string(s.pkt))}, nil
 }
 
-func (s movieSource) Frames(context.Context, string, int) (ffmpeg.Stream, error) {
+func (s movieSource) Frames(context.Context, string, int) (media.Stream, error) {
 	return byteStream{strings.NewReader(strings.Repeat("\x00\x04", testclip.Standard.Width*testclip.Standard.Height))}, nil
 }
 

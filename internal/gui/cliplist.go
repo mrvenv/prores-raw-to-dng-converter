@@ -1,4 +1,4 @@
-package main
+package gui
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"rawconv/internal/convert"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 // Sizes of a row of the clip list.
@@ -113,7 +113,7 @@ func (r *clipRow) show(c *clip, size int64) {
 
 // clipInfo is the resolution, frame rate and length of a clip, or nothing
 // before it was read.
-func clipInfo(p *ffmpeg.Probe) string {
+func clipInfo(p *media.Probe) string {
 	if p == nil {
 		return ""
 	}

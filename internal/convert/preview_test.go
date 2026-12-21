@@ -10,17 +10,17 @@ import (
 	"testing"
 
 	"rawconv/internal/dng"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 const previewSide = 64
 
 // greyPreview loads a frame of one even grey, with a camera that sees red
 // and blue weaker than green.
-func greyPreview(t *testing.T, probe ffmpeg.Probe) *Preview {
+func greyPreview(t *testing.T, probe media.Probe) *Preview {
 	t.Helper()
 	const r, g, b = 0.05, 0.1, 0.08
-	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src := newFakeSource(media.ProResRAWCodec)
 	src.probe.FormatTags = probe.FormatTags
 	data := make([]byte, previewSide*previewSide*bytesPerSensel)
 	for i := range previewSide * previewSide {
@@ -45,7 +45,7 @@ func centre(p *Preview, v View) color.RGBA {
 }
 
 func TestRenderGreyIsNeutral(t *testing.T) {
-	p := greyPreview(t, ffmpeg.Probe{})
+	p := greyPreview(t, media.Probe{})
 	for _, zoom := range []float64{0, 1, 2} {
 		c := centre(p, View{Zoom: zoom, CenterX: 0.5, CenterY: 0.5})
 		if c.A != opaque || c.G == 0 || absDiff(c.R, c.G) > 1 || absDiff(c.B, c.G) > 1 {
@@ -59,7 +59,7 @@ func absDiff(a, b uint8) int { return int(math.Abs(float64(a) - float64(b))) }
 func TestRenderExposure(t *testing.T) {
 	gh7Tags := map[string]string{keyQTMake: gh7Camera.Make, keyQTModel: gh7Camera.Model}
 	for _, tags := range []map[string]string{nil, gh7Tags} {
-		p := greyPreview(t, ffmpeg.Probe{FormatTags: tags})
+		p := greyPreview(t, media.Probe{FormatTags: tags})
 		if a, b := centre(p, View{}), centre(p, View{ExposureOffset: 1}); b.G <= a.G {
 			t.Errorf("%v: +1 stop went from %d to %d", tags, a.G, b.G)
 		}
@@ -67,7 +67,7 @@ func TestRenderExposure(t *testing.T) {
 }
 
 func TestRenderSplit(t *testing.T) {
-	p := greyPreview(t, ffmpeg.Probe{})
+	p := greyPreview(t, media.Probe{})
 	black := make([]byte, previewSide*previewSide*bytesPerSensel)
 	const size = 32
 	img := p.Render(size, size, View{Split: 0.5, Restored: &dng.Restored{Data: black}})
@@ -77,7 +77,7 @@ func TestRenderSplit(t *testing.T) {
 }
 
 func TestPanStopsAtEdges(t *testing.T) {
-	p := greyPreview(t, ffmpeg.Probe{})
+	p := greyPreview(t, media.Probe{})
 	const size = 32
 	v := View{Zoom: 1, CenterX: 0.5, CenterY: 0.5}
 	if got := p.Pan(v, size, size, 8, -8); got.CenterX != 0.375 || got.CenterY != 0.625 {
@@ -89,7 +89,7 @@ func TestPanStopsAtEdges(t *testing.T) {
 }
 
 func TestPreviewRestore(t *testing.T) {
-	p := greyPreview(t, ffmpeg.Probe{})
+	p := greyPreview(t, media.Probe{})
 	for _, c := range dng.Compressions {
 		r, err := p.Restore(c)
 		if err != nil || r.Size <= 0 || len(r.Data) != len(p.first.buf) {
@@ -103,7 +103,7 @@ func TestPreviewRestore(t *testing.T) {
 }
 
 func TestLoadPreviewReportsStreamError(t *testing.T) {
-	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src := newFakeSource(media.ProResRAWCodec)
 	src.packets.err = errors.New("no such file")
 	if _, err := LoadPreview(context.Background(), src, "clip.mov"); !errors.Is(err, src.packets.err) {
 		t.Errorf("got %v, want the packet stream's error", err)
@@ -137,7 +137,7 @@ func TestShoulder(t *testing.T) {
 }
 
 func TestRenderBlownHighlightIsWhite(t *testing.T) {
-	p := greyPreview(t, ffmpeg.Probe{})
+	p := greyPreview(t, media.Probe{})
 	blown := make([]byte, len(p.first.buf))
 	for i := 0; i < len(blown); i += bytesPerSensel {
 		binary.LittleEndian.PutUint16(blown[i:], uint16(p.first.hdr.WhiteLevel()))
@@ -150,7 +150,7 @@ func TestRenderBlownHighlightIsWhite(t *testing.T) {
 
 // Zooming keeps the detail under the pointer in its place.
 func TestZoomAt(t *testing.T) {
-	p := greyPreview(t, ffmpeg.Probe{})
+	p := greyPreview(t, media.Probe{})
 	const size, x, y = 32, 20, 12
 	v := View{Zoom: 1, CenterX: 0.5, CenterY: 0.5}
 	under := func(v View) (float64, float64) {

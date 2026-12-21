@@ -1,4 +1,4 @@
-package main
+package gui
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 
 	"rawconv/internal/convert"
 	"rawconv/internal/dng"
+	"rawconv/internal/media"
 	"rawconv/internal/transrate"
 )
 
@@ -136,7 +137,7 @@ func (u *ui) measureSizes() {
 }
 
 // measureFrame is the size of the first frame of the clip at path.
-func measureFrame(ctx context.Context, src convert.Source, path string, c dng.Compression) (int64, error) {
+func measureFrame(ctx context.Context, src media.Source, path string, c dng.Compression) (int64, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}

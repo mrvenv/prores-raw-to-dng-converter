@@ -1,4 +1,4 @@
-package main
+package gui
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ import (
 
 	"rawconv/internal/convert"
 	"rawconv/internal/dng"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 const testFrameSide = 64
@@ -27,15 +27,15 @@ type byteStream struct{ io.Reader }
 
 func (byteStream) Wait() error { return nil }
 
-func (s oneFrameSource) ProbeFile(context.Context, string) (ffmpeg.Probe, error) {
-	return ffmpeg.Probe{Codec: ffmpeg.ProResRAWCodec, FormatTags: map[string]string{
+func (s oneFrameSource) ProbeFile(context.Context, string) (media.Probe, error) {
+	return media.Probe{Codec: media.ProResRAWCodec, FormatTags: map[string]string{
 		"com.apple.quicktime.make": s.maker, "com.apple.quicktime.model": s.model,
 	}}, nil
 }
 
 // Packets returns a header laid out as prr.ParseHeader reads it, with an
 // identity colour matrix, white balance 1 and gain 1.
-func (oneFrameSource) Packets(context.Context, string, int) (ffmpeg.Stream, error) {
+func (oneFrameSource) Packets(context.Context, string, int) (media.Stream, error) {
 	pkt := make([]byte, 96)
 	be := binary.BigEndian
 	be.PutUint32(pkt, uint32(len(pkt)))
@@ -50,12 +50,12 @@ func (oneFrameSource) Packets(context.Context, string, int) (ffmpeg.Stream, erro
 	return byteStream{bytes.NewReader(pkt)}, nil
 }
 
-func (oneFrameSource) Frames(context.Context, string, int) (ffmpeg.Stream, error) {
+func (oneFrameSource) Frames(context.Context, string, int) (media.Stream, error) {
 	frame := bytes.Repeat([]byte{0, 4}, testFrameSide*testFrameSide) // 1024, a dark grey
 	return byteStream{bytes.NewReader(frame)}, nil
 }
 
-func (oneFrameSource) ExtractAudio(context.Context, ffmpeg.AudioRequest) error { return nil }
+func (oneFrameSource) ExtractAudio(context.Context, media.AudioRequest) error { return nil }
 
 // openTestPreview opens the preview of a clip from the given camera.
 func openTestPreview(t *testing.T, maker, model string) (*ui, *previewPane) {

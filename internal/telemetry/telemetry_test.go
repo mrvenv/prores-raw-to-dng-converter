@@ -14,7 +14,7 @@ import (
 
 	"rawconv/internal/convert"
 	"rawconv/internal/dng"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/transrate"
 )
 
@@ -69,7 +69,7 @@ func TestLocalBuildSendsOnlyWhenAsked(t *testing.T) {
 func TestNewConversion(t *testing.T) {
 	res := convert.Result{
 		Frames: 240,
-		Probe:  ffmpeg.Probe{Width: 5728, Height: 3024, FrameRateN: 24000, FrameRateD: 1001, Frames: 240},
+		Probe:  media.Probe{Width: 5728, Height: 3024, FrameRateN: 24000, FrameRateD: 1001, Frames: 240},
 		Camera: convert.CameraInfo{Make: "Panasonic", Model: "DC-GH7"},
 	}
 	opt := convert.Options{Compression: dng.LosslessJPEG12, ExposureOffset: -1}

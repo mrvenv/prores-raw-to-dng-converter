@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/transrate"
 )
 
@@ -86,7 +86,7 @@ func (o Options) outputName(input string) string {
 // EstimateProResRAW is about how large the clip probed as p, a file of
 // sourceSize bytes, becomes with target t. Its audio is so small next to
 // the video that all of the file counts as video.
-func EstimateProResRAW(p ffmpeg.Probe, sourceSize int64, t transrate.Target) int64 {
+func EstimateProResRAW(p media.Probe, sourceSize int64, t transrate.Target) int64 {
 	return max(t.VideoBudget(transrate.Clip{
 		Width: p.Width, Height: p.Height, Frames: p.Frames, FileBytes: sourceSize, VideoBytes: sourceSize,
 	}), 0)

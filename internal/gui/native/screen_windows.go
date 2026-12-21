@@ -1,4 +1,4 @@
-package main
+package native
 
 import (
 	"syscall"
@@ -12,8 +12,8 @@ const showMaximized = 3
 
 var showWindow = syscall.NewLazyDLL("user32.dll").NewProc("ShowWindow")
 
-// fillScreen maximises win. Call it on the UI thread, once win shows.
-func fillScreen(win fyne.Window) {
+// FillScreen maximises win. Call it on the UI thread, once win shows.
+func FillScreen(win fyne.Window) {
 	native, ok := win.(driver.NativeWindow)
 	if !ok {
 		return

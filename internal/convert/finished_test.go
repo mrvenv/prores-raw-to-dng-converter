@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	"rawconv/internal/dng"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 // convertOneFrame converts a one-frame clip at input into out.
 func convertOneFrame(t *testing.T, input string, opt Options) Result {
 	t.Helper()
 	const side = 16
-	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src := newFakeSource(media.ProResRAWCodec)
 	src.probe.HasAudio = false
 	data, _ := bayerFrame(0.1, 0.2, 0.16, nil)
 	src.packets.Reader = bytes.NewReader(prrfPacket(side, side, testRange))

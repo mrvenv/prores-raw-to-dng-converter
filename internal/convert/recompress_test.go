@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/mov"
 	"rawconv/internal/testclip"
 	"rawconv/internal/transrate"
@@ -30,7 +30,7 @@ func writeTestClip(t *testing.T, frame testclip.Frame, l testclip.Layout) (strin
 	if err := os.WriteFile(path, testclip.Movie(packets, l), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src := newFakeSource(media.ProResRAWCodec)
 	src.probe.Width, src.probe.Height, src.probe.Frames = frame.Width, frame.Height, testClipFrames
 	return path, src
 }

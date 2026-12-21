@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"rawconv/internal/dng"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 func TestOutputName(t *testing.T) {
@@ -43,26 +43,26 @@ func (s *fakeStream) Wait() error { s.waited = true; return s.err }
 
 // fakeSource is a Source with no ffmpeg behind it, as on a mobile platform.
 type fakeSource struct {
-	probe           ffmpeg.Probe
+	probe           media.Probe
 	packets, frames *fakeStream
-	audio           []ffmpeg.AudioRequest
+	audio           []media.AudioRequest
 }
 
-func (f *fakeSource) ProbeFile(context.Context, string) (ffmpeg.Probe, error) { return f.probe, nil }
-func (f *fakeSource) Packets(context.Context, string, int) (ffmpeg.Stream, error) {
+func (f *fakeSource) ProbeFile(context.Context, string) (media.Probe, error) { return f.probe, nil }
+func (f *fakeSource) Packets(context.Context, string, int) (media.Stream, error) {
 	return f.packets, nil
 }
-func (f *fakeSource) Frames(context.Context, string, int) (ffmpeg.Stream, error) {
+func (f *fakeSource) Frames(context.Context, string, int) (media.Stream, error) {
 	return f.frames, nil
 }
-func (f *fakeSource) ExtractAudio(_ context.Context, req ffmpeg.AudioRequest) error {
+func (f *fakeSource) ExtractAudio(_ context.Context, req media.AudioRequest) error {
 	f.audio = append(f.audio, req)
 	return nil
 }
 
 func newFakeSource(codec string) *fakeSource {
 	return &fakeSource{
-		probe:   ffmpeg.Probe{Codec: codec, FrameRateN: 24, FrameRateD: 1, HasAudio: true},
+		probe:   media.Probe{Codec: codec, FrameRateN: 24, FrameRateD: 1, HasAudio: true},
 		packets: &fakeStream{Reader: bytes.NewReader(nil)},
 		frames:  &fakeStream{Reader: bytes.NewReader(nil)},
 	}
@@ -79,7 +79,7 @@ func TestConvertRejectsOtherCodecs(t *testing.T) {
 }
 
 func TestConvertThroughSource(t *testing.T) {
-	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src := newFakeSource(media.ProResRAWCodec)
 	out := t.TempDir()
 	res, err := Convert(context.Background(), src, "/clips/camraw.mov",
 		Options{OutDir: out, Audio: true, Compression: dng.LosslessJPEG12})
@@ -99,7 +99,7 @@ func TestConvertThroughSource(t *testing.T) {
 }
 
 func TestConvertReportsStreamError(t *testing.T) {
-	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src := newFakeSource(media.ProResRAWCodec)
 	src.packets.err = errors.New("packets failed")
 	_, err := Convert(context.Background(), src, "clip.mov", Options{OutDir: t.TempDir()})
 	if !errors.Is(err, src.packets.err) {
@@ -134,14 +134,14 @@ func prrfPacket(width, height, senselRange int) []byte {
 }
 
 func TestConvertReportsShortFrame(t *testing.T) {
-	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src := newFakeSource(media.ProResRAWCodec)
 	src.probe.FormatTags = gh7Tags
 	src.packets.Reader = bytes.NewReader(prrfPacket(16, 16, testRange))
 	res, err := Convert(context.Background(), src, "clip.mov", Options{OutDir: t.TempDir(), Compression: dng.Uncompressed})
 	if !errors.Is(err, ErrDecode) {
 		t.Errorf("got %v, want ErrDecode", err)
 	}
-	if res.Camera.Model != "DC-GH7" || res.Probe.Codec != ffmpeg.ProResRAWCodec {
+	if res.Camera.Model != "DC-GH7" || res.Probe.Codec != media.ProResRAWCodec {
 		t.Errorf("the failed clip is not described: %+v", res)
 	}
 }
@@ -150,7 +150,7 @@ func TestConvertMeasuresMissingColour(t *testing.T) {
 	const width, height = 16, 16
 	pkt := prrfPacket(width, height, testRange)
 	data, _ := bayerFrame(0.1, 0.2, 0.16, nil)
-	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src := newFakeSource(media.ProResRAWCodec)
 	src.packets.Reader = bytes.NewReader(pkt)
 	src.frames.Reader = bytes.NewReader(data[:width*height*bytesPerSensel])
 	var log []string

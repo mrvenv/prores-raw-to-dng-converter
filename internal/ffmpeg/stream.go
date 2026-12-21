@@ -7,7 +7,8 @@ import (
 	"io"
 	"os/exec"
 	"strings"
-	"time"
+
+	"rawconv/internal/media"
 )
 
 // Arguments of the processes Tools starts for a conversion.
@@ -38,28 +39,10 @@ const (
 	decodeStream  = "decode"
 )
 
-// Stream is the output of a running producer, such as an ffmpeg process.
-type Stream interface {
-	io.Reader
-	// Wait must be called once reading stops, at EOF or early. It discards
-	// the rest of the output, so the producer can finish, and reports how
-	// the producer ended, with its own diagnostics.
-	Wait() error
-}
-
-// AudioRequest describes an audio extraction.
-type AudioRequest struct {
-	Input string
-	// WAV is the file to write, overwritten if it exists.
-	WAV string
-	// Duration trims the audio; 0 keeps the whole track.
-	Duration time.Duration
-}
-
 // Packets streams the raw ProRes RAW packets of input's first video track,
 // unchanged, for the per-frame metadata in their headers. maxFrames limits
 // the frames (0 = all).
-func (t Tools) Packets(ctx context.Context, input string, maxFrames int) (Stream, error) {
+func (t Tools) Packets(ctx context.Context, input string, maxFrames int) (media.Stream, error) {
 	args := []string{"-v", logLevel, "-nostdin", "-i", input, "-map", firstVideo}
 	args = append(args, frameLimit(maxFrames)...)
 	args = append(args, "-c", "copy", "-f", "data", stdout)
@@ -69,7 +52,7 @@ func (t Tools) Packets(ctx context.Context, input string, maxFrames int) (Stream
 // Frames streams the decoded frames of input's first video track as
 // bayer_rggb16le, full sensor area, one frame after another. maxFrames
 // limits the frames (0 = all).
-func (t Tools) Frames(ctx context.Context, input string, maxFrames int) (Stream, error) {
+func (t Tools) Frames(ctx context.Context, input string, maxFrames int) (media.Stream, error) {
 	args := []string{"-v", logLevel, "-nostdin", "-thread_type", decodeThreadType,
 		"-apply_cropping", noCropping, "-i", input, "-map", firstVideo}
 	args = append(args, frameLimit(maxFrames)...)
@@ -79,7 +62,7 @@ func (t Tools) Frames(ctx context.Context, input string, maxFrames int) (Stream,
 
 // ExtractAudio writes the first audio track of req.Input to req.WAV as
 // 24-bit PCM.
-func (t Tools) ExtractAudio(ctx context.Context, req AudioRequest) error {
+func (t Tools) ExtractAudio(ctx context.Context, req media.AudioRequest) error {
 	args := []string{"-v", logLevel, "-nostdin", "-y", "-i", req.Input, "-map", firstAudio, "-c:a", audioCodec}
 	if req.Duration > 0 {
 		args = append(args, "-t", fmt.Sprintf(audioDurationFormat, req.Duration.Seconds()))
@@ -98,8 +81,8 @@ func frameLimit(maxFrames int) []string {
 	return []string{"-frames:v", fmt.Sprint(maxFrames)}
 }
 
-// start runs ffmpeg with args and returns its standard output as a Stream.
-func (t Tools) start(ctx context.Context, name string, args []string) (Stream, error) {
+// start runs ffmpeg with args and returns its standard output as a media.Stream.
+func (t Tools) start(ctx context.Context, name string, args []string) (media.Stream, error) {
 	s := &processStream{name: name, cmd: Command(ctx, t.FFmpeg, args...)}
 	s.cmd.Stderr = &s.stderr
 	out, err := s.cmd.StdoutPipe()

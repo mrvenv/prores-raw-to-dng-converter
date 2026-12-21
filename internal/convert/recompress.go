@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/mov"
 	"rawconv/internal/prr"
 	"rawconv/internal/transrate"
@@ -53,7 +53,7 @@ func parseMovie(f *os.File) (*mov.Movie, error) {
 }
 
 // describe is what a target size is worked out from.
-func (c *clipFile) describe(p ffmpeg.Probe) transrate.Clip {
+func (c *clipFile) describe(p media.Probe) transrate.Clip {
 	return transrate.Clip{
 		Width: p.Width, Height: p.Height, Frames: len(c.movie.Samples),
 		FileBytes: c.movie.Size(), VideoBytes: c.movie.VideoBytes(),

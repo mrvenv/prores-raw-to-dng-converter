@@ -1,4 +1,4 @@
-package main
+package native
 
 /*
 #cgo CFLAGS: -x objective-c
@@ -33,10 +33,10 @@ import (
 // frameName is the name macOS remembers the window's frame under.
 const frameName = "main"
 
-// fillScreen opens win as large as the screen, or as the user left it. Fyne
+// FillScreen opens win as large as the screen, or as the user left it. Fyne
 // knows neither the screen nor the window's place, so macOS is asked. Call it
 // on the UI thread, once win shows.
-func fillScreen(win fyne.Window) {
+func FillScreen(win fyne.Window) {
 	native, ok := win.(driver.NativeWindow)
 	if !ok {
 		return

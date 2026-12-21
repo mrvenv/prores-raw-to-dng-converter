@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 // QuickTime metadata keys written by ProRes RAW cameras and recorders
@@ -96,7 +96,7 @@ func (c CameraInfo) PublicModel() string {
 // cameraInfoFromProbe reads camera metadata from the container tags. The
 // recorder's own make/model (TIFF keys) is kept apart from the camera's so
 // an Atomos recording is not labelled as an Atomos camera.
-func cameraInfoFromProbe(p ffmpeg.Probe) CameraInfo {
+func cameraInfoFromProbe(p media.Probe) CameraInfo {
 	tags := p.FormatTags
 	var c CameraInfo
 	recorderModel := lookup(tags, keyTIFFModel)
@@ -141,7 +141,7 @@ type sidecar struct {
 
 // writeMetadata saves the clip's original metadata next to the frames;
 // done is nil until the conversion has finished.
-func writeMetadata(outDir, input string, p ffmpeg.Probe, done *conversion) error {
+func writeMetadata(outDir, input string, p media.Probe, done *conversion) error {
 	b, err := json.MarshalIndent(sidecar{filepath.Base(input), p.FormatTags, p.VideoTags, done}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("metadata: %w", err)

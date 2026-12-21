@@ -19,7 +19,7 @@ import (
 
 	"rawconv/internal/disk"
 	"rawconv/internal/dng"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/prr"
 	"rawconv/internal/timecode"
 	"rawconv/internal/transrate"
@@ -46,26 +46,6 @@ const (
 	packetReadBuffer = 4 << 20
 	decodeReadBuffer = 8 << 20
 )
-
-// Source is everything a conversion reads from a clip. Convert runs no
-// processes itself: ffmpeg.Tools is the desktop Source, running ffmpeg and
-// ffprobe; a platform that cannot start processes (iOS, Android) supplies
-// its own, backed by a linked decoder library or the system's decoder.
-type Source interface {
-	// ProbeFile describes the clip.
-	ProbeFile(ctx context.Context, path string) (ffmpeg.Probe, error)
-	// Packets streams the raw ProRes RAW packets of the first video track,
-	// read with prr.PacketReader; maxFrames limits them (0 = all).
-	Packets(ctx context.Context, path string, maxFrames int) (ffmpeg.Stream, error)
-	// Frames streams the same frames decoded to bayer_rggb16le, full sensor
-	// area, Width*Height*2 bytes each, in packet order.
-	Frames(ctx context.Context, path string, maxFrames int) (ffmpeg.Stream, error)
-	// ExtractAudio writes the first audio track as a 24-bit WAV.
-	ExtractAudio(ctx context.Context, req ffmpeg.AudioRequest) error
-}
-
-// ffmpeg.Tools is the desktop Source.
-var _ Source = ffmpeg.Tools{}
 
 // Options controls a conversion.
 type Options struct {
@@ -102,7 +82,7 @@ var (
 // by then.
 type Result struct {
 	// Probe and Camera describe the clip.
-	Probe  ffmpeg.Probe
+	Probe  media.Probe
 	Camera CameraInfo
 	OutDir string
 	Frames int
@@ -144,7 +124,7 @@ func OutputName(input string, c dng.Compression) string {
 }
 
 // Convert converts input into its own folder inside opt.OutDir.
-func Convert(ctx context.Context, src Source, input string, opt Options) (Result, error) {
+func Convert(ctx context.Context, src media.Source, input string, opt Options) (Result, error) {
 	var res Result
 	if err := opt.Validate(); err != nil {
 		return res, err
@@ -345,7 +325,7 @@ readLoop:
 	res.Frames = int(done.Load())
 
 	if opt.Audio && probe.HasAudio {
-		req := ffmpeg.AudioRequest{Input: input, WAV: filepath.Join(outDir, base+wavExt)}
+		req := media.AudioRequest{Input: input, WAV: filepath.Join(outDir, base+wavExt)}
 		if opt.MaxFrames > 0 && probe.FPS() > 0 {
 			req.Duration = framesDuration(res.Frames, probe.FPS())
 		}
@@ -401,7 +381,7 @@ const frameNameFormat = "%s_%06d.dng"
 // frameWriter writes the DNG frames of one clip.
 type frameWriter struct {
 	outDir, base string
-	probe        ffmpeg.Probe
+	probe        media.Probe
 	tc           *timecode.TC
 	compression  dng.Compression
 	camera       CameraInfo

@@ -10,7 +10,7 @@ import (
 
 	"rawconv/internal/convert"
 	"rawconv/internal/disk"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/version"
 )
 
@@ -109,7 +109,7 @@ func outcome(err error) string {
 	}
 }
 
-func lengthRange(p ffmpeg.Probe) string {
+func lengthRange(p media.Probe) string {
 	if p.Frames == 0 || p.FPS() == 0 {
 		return unknown
 	}

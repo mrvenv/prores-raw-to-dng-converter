@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 func TestProgressString(t *testing.T) {
@@ -37,7 +37,7 @@ func TestFormatDuration(t *testing.T) {
 
 func TestEstimateSize(t *testing.T) {
 	const frameBytes = 2000
-	p := ffmpeg.Probe{Frames: 30}
+	p := media.Probe{Frames: 30}
 	if got, want := EstimateSize(p, frameBytes, 0), int64(30*frameBytes); got != want {
 		t.Errorf("all frames: got %d, want %d", got, want)
 	}

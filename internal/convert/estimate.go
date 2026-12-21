@@ -3,7 +3,7 @@ package convert
 import (
 	"fmt"
 
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 // EstimateSize is about how many bytes of DNG frames converting a clip
@@ -12,7 +12,7 @@ import (
 // frames (0 = all). The
 // WAV and metadata.json are small next to them and left out. A clip whose
 // frame count is unknown estimates to 0.
-func EstimateSize(p ffmpeg.Probe, frameBytes int64, maxFrames int) int64 {
+func EstimateSize(p media.Probe, frameBytes int64, maxFrames int) int64 {
 	frames := p.Frames
 	if maxFrames > 0 && maxFrames < frames {
 		frames = maxFrames

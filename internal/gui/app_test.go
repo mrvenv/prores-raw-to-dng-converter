@@ -1,4 +1,4 @@
-package main
+package gui
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"rawconv/internal/dng"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 func TestExposureLabelsRoundTrip(t *testing.T) {
@@ -46,7 +46,7 @@ func TestRunAsksWhenDiskIsTooSmall(t *testing.T) {
 	u := &ui{app: a, win: a.NewWindow("")}
 	u.build()
 	u.outDir.SetText(t.TempDir())
-	u.clips = []*clip{{path: "clip.mov", probe: &ffmpeg.Probe{Width: 5728, Height: 3024, Frames: 1e9}}}
+	u.clips = []*clip{{path: "clip.mov", probe: &media.Probe{Width: 5728, Height: 3024, Frames: 1e9}}}
 	u.run()
 	if u.win.Canvas().Overlays().Top() == nil {
 		t.Error("no question was asked")
@@ -63,7 +63,7 @@ func TestEstimateUsesMeasuredFrames(t *testing.T) {
 	u := &ui{app: a, win: a.NewWindow("")}
 	u.build()
 	u.compression.SetSelected(dng.Ratio8.Label())
-	probe := &ffmpeg.Probe{Width: 5728, Height: 3024, Frames: 100}
+	probe := &media.Probe{Width: 5728, Height: 3024, Frames: 100}
 	u.clips = []*clip{{probe: probe, sourceSize: 2e9}}
 	u.updateEstimate()
 	if u.estimate.Text != estimateMeasuring {

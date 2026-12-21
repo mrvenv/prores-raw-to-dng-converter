@@ -1,6 +1,6 @@
 // Package ffmpeg locates ffmpeg/ffprobe binaries and runs them: probing a
 // clip, streaming its packets and decoded frames, extracting its audio.
-// Tools is the desktop implementation of convert.Source.
+// Tools is the media.Source of ProRes RAW clips on the desktop.
 package ffmpeg
 
 import (
@@ -13,10 +13,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-)
 
-// ProResRAWCodec is the codec name ffmpeg and ffprobe use for ProRes RAW.
-const ProResRAWCodec = "prores_raw"
+	"rawconv/internal/media"
+)
 
 // Executable names and the places Find looks in besides PATH.
 const (
@@ -37,6 +36,9 @@ var systemDirs = []string{"/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin
 
 // errNotFound is returned by Find when no usable ffmpeg/ffprobe pair exists.
 var errNotFound = errors.New("ffmpeg with ProRes RAW support (8.0+) not found: install it (brew install ffmpeg) or put ffmpeg/ffprobe next to the app")
+
+// Tools is a media.Source.
+var _ media.Source = Tools{}
 
 // Tools holds paths to the ffmpeg and ffprobe executables.
 type Tools struct {
@@ -66,7 +68,7 @@ func Find(ctx context.Context) (Tools, error) {
 // HasProResRAW reports whether the ffmpeg binary has the prores_raw decoder.
 func HasProResRAW(ctx context.Context, ffmpegPath string) bool {
 	out, err := Command(ctx, ffmpegPath, "-hide_banner", "-decoders").Output()
-	return err == nil && strings.Contains(string(out), " "+ProResRAWCodec+" ")
+	return err == nil && strings.Contains(string(out), " "+media.ProResRAWCodec+" ")
 }
 
 // candidates lists the folders Find searches, in order.
@@ -107,31 +109,6 @@ func versionLine(ctx context.Context, ffmpegPath string) string {
 	return first
 }
 
-// Probe describes an input clip.
-type Probe struct {
-	Codec           string
-	Width, Height   int
-	FrameRateN      int
-	FrameRateD      int
-	Frames          int
-	Duration        float64
-	TimeCode        string
-	HasAudio        bool
-	AudioSampleRate int
-	// FormatTags and VideoTags are the container and video-stream metadata
-	// exactly as ffprobe reports them.
-	FormatTags map[string]string
-	VideoTags  map[string]string
-}
-
-// FPS is the frame rate, or 0 when ffprobe reported none.
-func (p Probe) FPS() float64 {
-	if p.FrameRateD == 0 {
-		return 0
-	}
-	return float64(p.FrameRateN) / float64(p.FrameRateD)
-}
-
 // ffprobe stream types, tag names and number formats the probe reads.
 const (
 	streamVideo  = "video"
@@ -168,8 +145,8 @@ type probeJSON struct {
 // ffprobe leaves numeric fields empty or "N/A" when it does not know them;
 // such a field stays 0 and is filled from another source where there is
 // one, so its parse error is ignored.
-func (t Tools) ProbeFile(ctx context.Context, path string) (Probe, error) {
-	var p Probe
+func (t Tools) ProbeFile(ctx context.Context, path string) (media.Probe, error) {
+	var p media.Probe
 	out, err := Command(ctx, t.FFprobe, "-v", "error", "-print_format", "json",
 		"-show_streams", "-show_format", path).Output()
 	if err != nil {

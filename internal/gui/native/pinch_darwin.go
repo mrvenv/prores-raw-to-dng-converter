@@ -1,4 +1,4 @@
-package main
+package native
 
 /*
 #cgo LDFLAGS: -framework AppKit
@@ -8,12 +8,12 @@ import "C"
 
 import "fyne.io/fyne/v2"
 
-// onPinch is what watchPinch was given; C code cannot hold a Go function.
+// onPinch is what WatchPinch was given; C code cannot hold a Go function.
 var onPinch func(factor float64)
 
-// watchPinch calls zoom with every step of a pinch on the trackpad, on the UI
+// WatchPinch calls zoom with every step of a pinch on the trackpad, on the UI
 // thread. Fyne does not report pinches, so macOS is asked. Call it once.
-func watchPinch(zoom func(factor float64)) {
+func WatchPinch(zoom func(factor float64)) {
 	onPinch = zoom
 	C.startWatchingPinch()
 }

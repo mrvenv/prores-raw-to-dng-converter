@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 )
 
 // atomosTags are the format tags of a real Atomos Shogun Inferno recording
@@ -28,7 +28,7 @@ var atomosTags = map[string]string{
 }
 
 func TestCameraInfoAtomos(t *testing.T) {
-	c := cameraInfoFromProbe(ffmpeg.Probe{FormatTags: atomosTags, FrameRateN: 25, FrameRateD: 1})
+	c := cameraInfoFromProbe(media.Probe{FormatTags: atomosTags, FrameRateN: 25, FrameRateD: 1})
 	if c.Make != "Sony" || c.Model != "" {
 		t.Errorf("camera %q %q, want Sony with no model", c.Make, c.Model)
 	}
@@ -47,7 +47,7 @@ func TestCameraInfoAtomos(t *testing.T) {
 }
 
 func TestCameraInfoInternalRecording(t *testing.T) {
-	c := cameraInfoFromProbe(ffmpeg.Probe{FormatTags: map[string]string{
+	c := cameraInfoFromProbe(media.Probe{FormatTags: map[string]string{
 		"com.apple.quicktime.make":  "Nikon",
 		"com.apple.quicktime.model": "Z 9",
 	}})
@@ -57,7 +57,7 @@ func TestCameraInfoInternalRecording(t *testing.T) {
 }
 
 func TestCameraInfoMalformed(t *testing.T) {
-	c := cameraInfoFromProbe(ffmpeg.Probe{FormatTags: map[string]string{
+	c := cameraInfoFromProbe(media.Probe{FormatTags: map[string]string{
 		"org.smpte.rdd18.camera.isosensitivity":     "high",
 		"org.smpte.rdd18.camera.shutterspeed_angle": "180deg",
 		"creation_time": "yesterday",
@@ -81,7 +81,7 @@ var gh7Tags = map[string]string{
 }
 
 func TestCameraInfoGH7(t *testing.T) {
-	c := cameraInfoFromProbe(ffmpeg.Probe{FormatTags: gh7Tags, FrameRateN: 30000, FrameRateD: 1001})
+	c := cameraInfoFromProbe(media.Probe{FormatTags: gh7Tags, FrameRateN: 30000, FrameRateD: 1001})
 	want := `camera "Panasonic DC-GH7", recorder unknown, ISO 500, aperture f/1.7, shutter unknown, WB 4500K`
 	if got := c.Summary(); got != want {
 		t.Errorf("summary\n got %s\nwant %s", got, want)
@@ -94,7 +94,7 @@ func TestPublicModel(t *testing.T) {
 		{"com.apple.proapps.cameraName", "Anna's camera", "Sony"},
 		{"com.apple.proapps.cameraName", "ILCE-7SM3", "Sony ILCE-7SM3"},
 	} {
-		c := cameraInfoFromProbe(ffmpeg.Probe{FormatTags: map[string]string{
+		c := cameraInfoFromProbe(media.Probe{FormatTags: map[string]string{
 			"com.apple.proapps.manufacturer": "Sony", tc.key: tc.value,
 		}})
 		if got := c.PublicModel(); got != tc.want {

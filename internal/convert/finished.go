@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/version"
 )
 
@@ -34,7 +34,7 @@ type conversion struct {
 
 // newConversion describes converting input, probed as p, with opt; Frames
 // and OutputSize are left for when they are known.
-func newConversion(input string, p ffmpeg.Probe, opt Options) (conversion, error) {
+func newConversion(input string, p media.Probe, opt Options) (conversion, error) {
 	st, err := os.Stat(input)
 	if err != nil {
 		return conversion{}, fmt.Errorf("source: %w", err)
@@ -60,7 +60,7 @@ func (c conversion) sameAs(other conversion) bool {
 // FinishedFrames is how many frames an earlier conversion of input, probed
 // as p, has left in opt.OutDir, if it used the same source, settings and
 // rawconv version and all its files are still there; otherwise 0.
-func FinishedFrames(input string, p ffmpeg.Probe, opt Options) int {
+func FinishedFrames(input string, p media.Probe, opt Options) int {
 	base := opt.outputName(input)
 	dir := filepath.Join(opt.OutDir, base)
 	b, err := os.ReadFile(filepath.Join(dir, metadataFileName))
@@ -110,7 +110,7 @@ type output struct {
 }
 
 // recordFinished marks the conversion of input as finished.
-func recordFinished(outDir, input string, p ffmpeg.Probe, opt Options, wrote output) error {
+func recordFinished(outDir, input string, p media.Probe, opt Options, wrote output) error {
 	done, err := newConversion(input, p, opt)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // the source is gone, so there is nothing to compare with next time

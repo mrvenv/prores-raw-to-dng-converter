@@ -9,7 +9,7 @@ import (
 	"runtime"
 
 	"rawconv/internal/dng"
-	"rawconv/internal/ffmpeg"
+	"rawconv/internal/media"
 	"rawconv/internal/prr"
 	"rawconv/internal/transrate"
 )
@@ -25,7 +25,7 @@ type Preview struct {
 }
 
 // LoadPreview reads the first frame of input.
-func LoadPreview(ctx context.Context, src Source, input string) (*Preview, error) {
+func LoadPreview(ctx context.Context, src media.Source, input string) (*Preview, error) {
 	probe, err := src.ProbeFile(ctx, input)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func LoadPreview(ctx context.Context, src Source, input string) (*Preview, error
 }
 
 // readFirstFrame reads one packet and the frame decoded from it.
-func readFirstFrame(ctx context.Context, src Source, input string) (job, error) {
+func readFirstFrame(ctx context.Context, src media.Source, input string) (job, error) {
 	const frames = 1
 	packets, err := src.Packets(ctx, input, frames)
 	if err != nil {
@@ -142,8 +142,8 @@ func (p *Preview) calibrated(c dng.Compression) (*frameWriter, error) {
 }
 
 // checkCodec reports a clip that is not ProRes RAW.
-func checkCodec(input string, p ffmpeg.Probe) error {
-	if p.Codec != ffmpeg.ProResRAWCodec {
+func checkCodec(input string, p media.Probe) error {
+	if p.Codec != media.ProResRAWCodec {
 		return fmt.Errorf("%s: codec is %q, %w", filepath.Base(input), p.Codec, ErrNotProResRAW)
 	}
 	return nil
