@@ -184,7 +184,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `docs/images/`       | Screenshots the docs show; `app.png` (main window) and `preview.png` are retaken when their window changes |
 | `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-force`, `-version`)                |
 | `cmd/prrinfo/`       | Debug tool: prints `prrf` frame headers and the derived DNG colour tags; needs no ffmpeg            |
-| `Makefile`           | `build`, `test`, `ffmpeg` (bundled ffmpeg), `dist` (release archive for this platform), `clean`     |
+| `Makefile`           | `build`, `dev` (open the app with the bundled ffmpeg), `test`, `ffmpeg` (bundled ffmpeg), `dist` (release archive for this platform), `clean`     |
 | `VERSION`            | Version of the next release, the only place it is set (`CONTRIBUTING.md`)                         |
 | `LICENSE`            | GPL 3.0 for rawconv; shipped in every release archive. Bundled ffmpeg is LGPL 2.1, Fyne BSD 3-Clause |
 | `FyneApp.toml`, `Icon.png` | App name, ID and icon for `fyne package`                                                      |
@@ -196,7 +196,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `internal/prr/`      | ProRes RAW frame header (`prrf` packet) parser and packet reader                                    |
 | `internal/dng/`      | Single-frame CinemaDNG writer (little-endian TIFF, RGGB CFA); `dng.Compression`: uncompressed 16-bit strip, lossless JPEG 16-bit tiles, or a square-root curve (anchored just below black, `LinearizationTable`) in lossless JPEG tiles: 12-bit, or 3:1/5:1/8:1 with levels picked by `CalibrateLevels` on the first frame, never coarser than twice the clip's measured noise (`noiseFloorLevels`, `tiles.go`); or, DaVinci Resolve only, the 12-bit curve as lossy DCT JPEG tiles, `resolve-3:1` ... `resolve-16:1`, quantisation scaled by `CalibrateQuant` (`dct.go` documents the tile layout and why it is off-spec) |
 | `internal/disk/`     | Free space of a folder's disk; `IsFull` recognises a full disk's error                               |
-| `internal/telemetry/` | `Conversion` (everything a usage event holds) and the Umami client; unavailable in local builds     |
+| `internal/telemetry/` | `Conversion` (everything a usage event holds) and the Umami client; off in local builds unless `RAWCONV_STATISTICS` is set     |
 | `internal/ljpeg/`    | Lossless JPEG (T.81 SOF3) encoder, and a decoder used to verify output in tests                     |
 | `internal/dctjpeg/`  | 12-bit DCT JPEG (T.81 SOF1) encoder for the Resolve modes, and a decoder used to verify output |
 | `internal/jpegbits/` | What both JPEG codecs share: markers, segments, optimal Huffman tables, entropy-coded bit I/O |
@@ -219,6 +219,7 @@ go run .                                    # run the desktop app
 go run ./cmd/rawconv-cli [flags] clip.mov   # run the CLI
 go run ./cmd/prrinfo -n 2 clip.mov          # dump frame headers
 make build                                  # bin/rawconv, bin/rawconv-cli, bin/prrinfo
+make dev                                    # build and open the app with the bundled ffmpeg
 make ffmpeg                                 # build the bundled ffmpeg into third_party/ffmpeg
 make dist                                   # release archive for this platform into dist/
 ```

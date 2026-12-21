@@ -6,7 +6,7 @@ LDFLAGS     := -X=$(VERSION_VAR)=$(VERSION)-dev
 FFMPEG_DIR  := third_party/ffmpeg
 DIST_DIR    := dist
 
-.PHONY: build gui cli test ffmpeg dist clean
+.PHONY: build gui cli dev test ffmpeg dist clean
 
 build: gui cli
 
@@ -16,6 +16,15 @@ gui:
 cli:
 	go build -ldflags "$(LDFLAGS)" -o bin/rawconv-cli ./cmd/rawconv-cli
 	go build -ldflags "$(LDFLAGS)" -o bin/prrinfo ./cmd/prrinfo
+
+# Builds and opens the app with the ffmpeg in $(FFMPEG_DIR), building that
+# first if it is not there yet. Statistics are on, as in a release, and still
+# need consent; their events carry the -dev version.
+dev: gui | $(FFMPEG_DIR)/ffmpeg
+	RAWCONV_STATISTICS=1 RAWCONV_FFMPEG_DIR="$(CURDIR)/$(FFMPEG_DIR)" bin/rawconv
+
+$(FFMPEG_DIR)/ffmpeg:
+	$(MAKE) ffmpeg
 
 test:
 	go vet ./...

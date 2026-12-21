@@ -31,7 +31,7 @@ Requirements:
 make ffmpeg           # third_party/ffmpeg
 make build            # bin/rawconv (GUI), bin/rawconv-cli, bin/prrinfo
 make test
-RAWCONV_FFMPEG_DIR=$PWD/third_party/ffmpeg bin/rawconv
+make dev              # build and open the app with third_party/ffmpeg
 go run ./cmd/prrinfo -n 1 clip.mov   # frame header and derived DNG colour, no ffmpeg needed
 ```
 
@@ -174,7 +174,8 @@ texts contain paths, so only the kind of error is sent.
 Events go to the same Umami website as the project site's visits
 (`defaultWebsite` in `internal/telemetry/telemetry.go`), under the hostname `app`:
 filter by it to see one without the other. Local builds, whose version ends in
-`dev`, neither ask nor send. The CLI sends nothing:
+`dev`, neither ask nor send unless `RAWCONV_STATISTICS` is set, as `make dev` does;
+their events carry that version. The CLI sends nothing:
 it runs in scripts, where there is nobody to ask.
 
 ## Website

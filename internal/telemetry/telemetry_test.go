@@ -54,9 +54,14 @@ func TestSendReportsRefusal(t *testing.T) {
 	}
 }
 
-func TestLocalBuildSendsNothing(t *testing.T) {
+func TestLocalBuildSendsOnlyWhenAsked(t *testing.T) {
+	t.Setenv(devEnv, "")
 	if New().Available() {
 		t.Error("a dev build has a server to send to")
+	}
+	t.Setenv(devEnv, "1")
+	if !New().Available() {
+		t.Errorf("%s did not turn statistics on", devEnv)
 	}
 }
 

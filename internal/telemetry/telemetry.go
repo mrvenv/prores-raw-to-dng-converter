@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -45,6 +46,9 @@ const (
 	maxReply = 4 << 10
 	// devSuffix ends the version of every build that is not a release.
 	devSuffix = "dev"
+	// devEnv, set to anything, turns statistics on in a local build, to try
+	// them out; `make dev` sets it.
+	devEnv = "RAWCONV_STATISTICS"
 )
 
 // Client sends events to one Umami website. The zero Client is unavailable.
@@ -54,9 +58,9 @@ type Client struct {
 }
 
 // New is the client of this build. Local builds get an unavailable one:
-// their conversions are development, not use.
+// their conversions are development, not use. devEnv overrides that.
 func New() Client {
-	if strings.HasSuffix(version.Version, devSuffix) {
+	if strings.HasSuffix(version.Version, devSuffix) && os.Getenv(devEnv) == "" {
 		return Client{}
 	}
 	return Client{Endpoint: defaultEndpoint, Website: defaultWebsite}
