@@ -165,7 +165,8 @@ GitHub Pages builds the site from `docs/` with Jekyll; there is no build step of
 our own. `index.html` is the landing page, `_layouts/doc.html` wraps every `.md`
 file as a page, `site/` holds the styles and the script. `_includes/analytics.html`
 loads Umami (visit counts) on every page. The `google-site-verification` tag in
-`index.html` proves to Google Search Console that the site is ours: keep it. So
+`index.html` proves to Google Search Console that the site is ours: keep it. The
+`jekyll-sitemap` plugin (`_config.yml`) writes `sitemap.xml` with every page. So
 the docs are written once and shown both on GitHub and on the site:
 
 - link to files outside `docs/` by their full GitHub URL: they are not on the site;

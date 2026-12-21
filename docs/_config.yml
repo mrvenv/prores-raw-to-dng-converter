@@ -2,6 +2,9 @@
 # a documentation page in _layouts/doc.html. See CONTRIBUTING.md, "Website".
 title: ProRes Raw to DNG Converter
 description: Free, open source converter from Apple ProRes RAW to CinemaDNG for DaVinci Resolve, on macOS, Windows and Linux.
+# Writes sitemap.xml with every page on each build, so new docs need no edit.
+plugins:
+  - jekyll-sitemap
 defaults:
   - scope:
       path: ""
