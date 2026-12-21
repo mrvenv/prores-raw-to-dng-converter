@@ -90,7 +90,7 @@ func newSequence(input string, opt Options, res *Result) *sequence {
 		jobs: make(chan job, workers), free: make(chan []byte, workers+spareFrameBuffers),
 		fw: frameWriter{
 			outDir: res.OutDir, base: opt.outputName(input), probe: res.Probe, tc: opt.startTimecode(res.Probe),
-			compression: opt.Compression, camera: res.Camera, exposureOffset: opt.ExposureOffset,
+			compression: opt.Compression, keepTexture: opt.KeepTexture, camera: res.Camera, exposureOffset: opt.ExposureOffset,
 		},
 	}
 }
@@ -237,6 +237,10 @@ func (s *sequence) read(ctx context.Context, packets, frames io.Reader) error {
 func (s *sequence) prepare(first job) error {
 	s.res.Color = s.fw.measureColor(first)
 	logColor(s.opt, first.hdr, s.res.Color, s.fw.auto)
+	if s.opt.NoiseAware {
+		s.fw.measureNoise(first)
+		s.opt.logNoise(s.fw.noise)
+	}
 	if s.opt.Compression.TargetRatio() > 0 {
 		report, err := s.fw.calibrate(first)
 		if err != nil {

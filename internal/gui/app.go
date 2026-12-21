@@ -34,8 +34,10 @@ import (
 const (
 	prefCompression = "compression" // the chosen dng.Compression, as its String
 	prefOutDir      = "outDir"
-	prefFormat      = "format"     // the chosen convert.Format, as its String
-	prefTarget      = "target"     // the size field, as typed
+	prefFormat      = "format" // the chosen convert.Format, as its String
+	prefTarget      = "target" // the size field, as typed
+	prefKeepTexture = "keepTexture"
+	prefNoiseAware  = "noiseAware"
 	prefStatistics  = "statistics" // statisticsOn, statisticsOff, or "" before the user has answered
 	prefListWidth   = "listWidth"
 	prefLogHeight   = "logHeight"
@@ -78,6 +80,8 @@ const (
 	formatLabel         = "Convert to"
 	targetLabel         = "Size of each clip"
 	targetHint          = "50% or 30 GB"
+	keepTextureLabel    = "Preserve texture (psy-RD)"
+	noiseAwareLabel     = "Noise-aware (Poisson-Gauss)"
 	targetErrorTitle    = "Size of each clip"
 	targetErrorFormat   = "%v.\n\nType a part of the source, such as 50%%, a size, such as 30 GB, or standard for the usual bitrate of ProRes RAW that is not HQ."
 	exposureAuto        = "Automatic"
@@ -214,9 +218,24 @@ type clip struct {
 	probe *media.Probe
 	// sourceSize is the size of the file, known once probe is.
 	sourceSize int64
-	// frameBytes is the size of a frame per compression, measured in the
-	// background by measureSizes; 0 when it could not be measured.
-	frameBytes map[dng.Compression]int64
+	// frameBytes is the size of a CinemaDNG frame per setting, measured in
+	// the background by measureSizes; 0 when it could not be measured.
+	frameBytes map[dngSetting]int64
+}
+
+// dngSetting is what the size of a CinemaDNG frame depends on.
+type dngSetting struct {
+	compression             dng.Compression
+	keepTexture, noiseAware bool
+}
+
+func newDNGSetting(o convert.Options) dngSetting {
+	return dngSetting{o.Compression, o.KeepTexture, o.NoiseAware}
+}
+
+// options are those of a conversion with s.
+func (s dngSetting) options() convert.Options {
+	return convert.Options{Compression: s.compression, KeepTexture: s.keepTexture, NoiseAware: s.noiseAware}
 }
 
 type ui struct {
@@ -240,7 +259,10 @@ type ui struct {
 	// target is the size to make ProRes RAW clips, as transrate.ParseTarget
 	// reads it.
 	target *widget.SelectEntry
-	audio  *widget.Check
+	// keepTexture and noiseAware are the options of the same name. They are
+	// disabled, and do not count, where they would change nothing.
+	keepTexture, noiseAware *widget.Check
+	audio                   *widget.Check
 	// compression offers dng.Compressions by Label; the choice persists
 	// under prefCompression as the mode's String.
 	compression *widget.Select
@@ -262,9 +284,11 @@ type ui struct {
 	listSplit, logSplit *keptSplit
 	// picker is the open file dialog, or nil.
 	picker *dialog.FileDialog
-	total  *widget.ProgressBar
-	logBox *widget.Entry
-	status *widget.Label
+	// pickerOverlay is what the canvas shows for picker.
+	pickerOverlay fyne.CanvasObject
+	total         *widget.ProgressBar
+	logBox        *widget.Entry
+	status        *widget.Label
 
 	tools   ffmpeg.Tools
 	toolErr error
@@ -295,6 +319,7 @@ func Run() {
 	a.Lifecycle().SetOnStarted(func() {
 		native.FillScreen(u.win)
 		native.WatchPinch(u.preview.view.pinched)
+		native.WatchEscape(u.win, u.escapePicker)
 		u.askStatistics()
 	})
 	a.Lifecycle().SetOnStopped(u.saveLayout)
@@ -424,6 +449,7 @@ func (u *ui) run() {
 // about the size typed for ProRes RAW.
 func (u *ui) options(out string) (convert.Options, error) {
 	opt := convert.Options{OutDir: out, Format: u.selectedFormat(), Log: func(s string) { u.logf("%s", s) }}
+	opt.KeepTexture, opt.NoiseAware = isOn(u.keepTexture), isOn(u.noiseAware)
 	if opt.Format == convert.FormatProResRAW {
 		var err error
 		opt.Target, err = transrate.ParseTarget(u.target.Text)
@@ -433,6 +459,9 @@ func (u *ui) options(out string) (convert.Options, error) {
 	opt.ExposureOffset = exposureByLabel(u.exposure.Selected)
 	return opt, nil
 }
+
+// isOn reports whether check is set and has an effect.
+func isOn(check *widget.Check) bool { return check.Checked && !check.Disabled() }
 
 // spaceNeeded is about how much converting queue will write. Clips that
 // are finished or not measured yet are left out.
@@ -448,7 +477,7 @@ func (u *ui) spaceNeeded(queue []*clip, opt convert.Options) int64 {
 			need += convert.EstimateProResRAW(*c.probe, c.sourceSize, opt.Target)
 			continue
 		}
-		frameBytes := c.frameBytes[opt.Compression]
+		frameBytes := c.frameBytes[newDNGSetting(opt)]
 		if frameBytes == 0 {
 			frameBytes = opt.Compression.EstimatedFrameBytes(c.probe.Width, c.probe.Height)
 		}

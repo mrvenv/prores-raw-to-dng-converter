@@ -12,7 +12,7 @@ sent unless you agree; [Privacy](PRIVACY.md) lists what that is.
 ## Convert
 
 1. **Add clips.** Drop `.mov` or `.mp4` files or whole folders onto the window,
-   or use **Clips…** and **Folder…**. Subfolders are searched too, so
+   or use **Clips…** and **Folder…** (Esc closes the file dialog). Subfolders are searched too, so
    you can drop a whole card. Select a clip to see its [preview](#preview);
    **Remove** or the Delete key takes it off the list, and the file stays.
 2. **Choose the output folder** under **Save to**. The default is `Movies/CinemaDNG` in your home
@@ -56,9 +56,31 @@ The clip loses fine detail and grain, more the smaller it gets, and what is lost
 brought back. Look at [Preview](#preview) first, and keep the source until you have
 checked the result. Compression, Exposure and Extract audio do not apply to this format.
 
-There is a limit to how small a clip can get. If the size you ask for is below it, the
-app makes the clip as small as it can and says so in the log. A clip that is already
-small enough is copied without loss.
+## What to spend the size on
+
+Two options below the settings of both formats change where the detail goes, not how
+large the clip gets. Both are off at first and are remembered. An option is grey where it
+would change nothing. Compare in the preview, at 100% or closer.
+
+**Preserve texture (psy-RD)** keeps more grain and fine texture where compression would
+smooth it away; the grain is less exact in return. It is for **ProRes RAW**, where the
+difference is subtle, and for the **Resolve only** compressions, where it shows most at 12:1
+and 16:1. The other compressions do not smooth anything.
+
+**Noise-aware (Poisson-Gauss)** measures the noise of the sensor in the first frame and
+spends less on what this noise hides. It does not remove noise. It is for conversions with
+CinemaDNG on either side:
+
+- *CinemaDNG to ProRes RAW*: highlights gain the most, and midtones may lose a little.
+  It works best on uncompressed, lossless or 12-bit frames, as smaller ones have lost
+  part of their noise. ProRes RAW clips in the same list are converted without it.
+- *ProRes RAW to CinemaDNG*, with 12-bit or any ratio: the difference is small, and there is
+  none on cameras with little noise in the shadows.
+
+With both on, grain that is no stronger than the sensor's noise is not kept: choose only
+**Preserve texture** if you want the grain.
+
+The names of such clips end in `-psy`, `-noise` or both, so you can keep versions side by side.
 
 ## Preview
 
@@ -192,6 +214,7 @@ camera it was.
 | `<clip>: already converted with these settings, skipped` | See [Convert again](#convert-again). |
 | `warning: the output disk has only … free` | The clip may not fit. Free some space or choose a smaller compression. |
 | `warning: … frames are larger than … allows` | ProRes RAW cannot get this small on this clip. The file is as small as possible. |
+| `warning: the clip is converted without the noise model` | **Noise-aware** is on, but this is a ProRes RAW clip converted to ProRes RAW, or its first frame is too bright or too small to measure. |
 | `warning: the clip is not larger than … already` | The clip is copied without loss. |
 | `ERROR <clip>: …` | This clip failed; the others still convert. Often the clip is not ProRes RAW, or the disk is full. |
 | `choose ProRes RAW to convert it` | The clip is [a CinemaDNG folder](#cinemadng-to-prores-raw) and the format is CinemaDNG. |

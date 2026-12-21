@@ -89,10 +89,10 @@ type RestoredFrame struct {
 	Limited bool
 }
 
-// Restore compresses the frame with c, calibrated as a conversion would,
+// Restore compresses the frame as a conversion to CinemaDNG with opt would,
 // and returns what is left of it.
-func (p *Preview) Restore(c dng.Compression) (RestoredFrame, error) {
-	fw, err := p.calibrated(c)
+func (p *Preview) Restore(opt Options) (RestoredFrame, error) {
+	fw, err := p.calibrated(opt)
 	if err != nil {
 		return RestoredFrame{}, err
 	}
@@ -101,19 +101,20 @@ func (p *Preview) Restore(c dng.Compression) (RestoredFrame, error) {
 }
 
 // RestoreProResRAW compresses the frame as a conversion to ProRes RAW with
-// target t would, and returns what is left of it.
-func (p *Preview) RestoreProResRAW(ctx context.Context, t transrate.Target) (RestoredFrame, error) {
+// opt would, and returns what is left of it.
+func (p *Preview) RestoreProResRAW(ctx context.Context, opt Options) (RestoredFrame, error) {
 	clip, err := openClip(p.input)
 	if err != nil {
 		return RestoredFrame{}, err
 	}
 	source := clip.describe(p.fw.probe)
-	budget := transrate.NewBudget(t.VideoBudget(source), source.VideoBytes)
+	budget := transrate.NewBudget(opt.Target.VideoBudget(source), source.VideoBytes)
 	pool, share := transrate.NewPool(runtime.NumCPU()), budget.Share(clip.packetSizes()[0])
-	if err := clip.Close(); err != nil {
+	tuning, err := opt.tuning(clip)
+	if err := errors.Join(err, clip.Close()); err != nil {
 		return RestoredFrame{}, err
 	}
-	frame, err := transrate.Analyze(ctx, pool, p.first.pkt, share)
+	frame, err := transrate.Analyze(ctx, pool, p.first.pkt, transrate.Goal{Budget: share, Tuning: tuning})
 	if err != nil {
 		return RestoredFrame{}, err
 	}
@@ -122,22 +123,26 @@ func (p *Preview) RestoreProResRAW(ctx context.Context, t transrate.Target) (Res
 	return RestoredFrame{Restored: dng.Restored{Data: data, Size: choice.Size}, Limited: choice.Size > share}, err
 }
 
-// FrameBytes is about how many bytes the frame takes compressed with c.
-func (p *Preview) FrameBytes(c dng.Compression) (int64, error) {
-	fw, err := p.calibrated(c)
+// FrameBytes is about how many bytes the frame takes as CinemaDNG with opt.
+func (p *Preview) FrameBytes(opt Options) (int64, error) {
+	fw, err := p.calibrated(opt)
 	if err != nil {
 		return 0, err
 	}
 	return fw.frameBytes(p.first)
 }
 
-// calibrated is a writer set up to compress the frame with c.
-func (p *Preview) calibrated(c dng.Compression) (*frameWriter, error) {
+// calibrated is a writer set up to compress the frame with opt.
+func (p *Preview) calibrated(opt Options) (*frameWriter, error) {
 	if err := FormatCinemaDNG.Accepts(p.fw.probe); err != nil {
 		return nil, err
 	}
 	fw := p.fw // a copy: calibrate writes to it
-	fw.compression = c
+	c := opt.Compression
+	fw.compression, fw.keepTexture = c, opt.KeepTexture
+	if opt.NoiseAware {
+		fw.measureNoise(p.first)
+	}
 	if c.TargetRatio() > 0 {
 		if _, err := fw.calibrate(p.first); err != nil {
 			return nil, fmt.Errorf("calibrating %v: %w", c, err)

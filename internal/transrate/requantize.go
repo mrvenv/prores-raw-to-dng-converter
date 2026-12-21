@@ -80,7 +80,6 @@ func (r *requantizer) apply(dst, src []int32) int64 {
 // dequantised coefficients.
 func (r *requantizer) applyTile(f *prr.Frame, dst, src *prr.Coefficients) float64 {
 	dst.Scale = int(r.to)
-	const coeffs = 64 // of a block
 	blocks := len(src.Components[0]) / coeffs
 	dst.Resize(blocks)
 	var distortion float64

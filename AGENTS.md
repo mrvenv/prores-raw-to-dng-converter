@@ -180,10 +180,10 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | `main.go`            | Starts the desktop app; the only Go file in the root                                                |
 | `internal/gui/`      | The desktop app: `app.go` UI text, running a conversion and its progress; `window.go` clips left, preview middle, settings right, progress and log below, panes that keep their size (`keptSplit`); `cliplist.go` rows, adding, selecting, removing, probing; `estimate.go` expected sizes; `picker.go` file and folder dialogs, every one shown with `showPicker`; `preview.go` original against the chosen settings, zoom; `support.go`, `assets/` donation link and logo; `statistics.go` consent to usage statistics |
-| `internal/gui/native/` | What Fyne lacks, per system: `FillScreen` opens the window as large as the screen, `WatchPinch` reports trackpad pinches (macOS) |
+| `internal/gui/native/` | What Fyne lacks, per system: `FillScreen` opens the window as large as the screen, `WatchPinch` reports trackpad pinches (macOS), `WatchEscape` reports Escape whatever has the focus (elsewhere only without a focused widget) |
 | `docs/index.html`, `docs/_config.yml`, `docs/_layouts/`, `docs/_includes/`, `docs/site/` | GitHub Pages site: landing page, the layout that shows `docs/*.md`, and the analytics script both load (`CONTRIBUTING.md`, "Website") |
 | `docs/images/`       | Screenshots the docs show; `app.png` (during a conversion) and `preview.png` (zoomed preview) are retaken when the window changes |
-| `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-format`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-target-ratio`, `-target-size`, `-profile`, `-force`, `-passthrough-test`, `-version`)                |
+| `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-format`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-target-ratio`, `-target-size`, `-profile`, `-psy-rd`, `-noise-aware`, `-force`, `-passthrough-test`, `-version`)                |
 | `cmd/prrinfo/`       | Debug tool: prints `prrf` frame headers and the derived DNG colour tags; needs no ffmpeg            |
 | `Makefile`           | `build`, `dev` (open the app with the bundled ffmpeg), `test`, `ffmpeg` (bundled ffmpeg), `dist` (release archive for this platform), `clean`     |
 | `VERSION`            | Version of the next release, the only place it is set (`CONTRIBUTING.md`)                         |
@@ -199,14 +199,15 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `internal/cdng/`     | A folder of DNG frames as a clip: `Source` (falls back to another `media.Source` for movies), frames as ProRes RAW packets, `Movie` with audio |
 | `internal/wav/`      | Reads PCM WAV files                                                                                 |
 | `internal/prr/`      | ProRes RAW frames (`prrf` packets), ported from FFmpeg: `header.go` header and packet reader, `frame.go` tiles, `component.go` and `codebook.go` coefficients in both directions, `pixels.go` inverse DCT for the preview |
-| `internal/transrate/` | Makes ProRes RAW frames smaller in the DCT domain: `requantize.go`, `frame.go` rate-distortion optimisation, `target.go` target sizes and the clip's budget, `passthrough.go` the correctness check |
+| `internal/transrate/` | Makes ProRes RAW frames smaller in the DCT domain: `requantize.go`, `frame.go` rate-distortion optimisation, `target.go` target sizes and the clip's budget, `tuning.go` what counts as a loss (psy-RD, noise), `passthrough.go` the correctness check |
+| `internal/noise/`    | `Model`, the sensor's Poisson-Gaussian noise, and `Measure`, which fits it to a frame; `transrate` and `dng` take it, `convert` measures it. What applies where: `convert.TextureApplies`, `convert.NoiseApplies` |
 | `internal/mov/`      | Copies a QuickTime file with the video samples replaced, everything else byte for byte; `Creator` makes a new one |
 | `internal/testclip/` | Synthetic ProRes RAW packets and movies for tests                                                   |
 | `internal/dng/`      | Single-frame CinemaDNG writer, and a reader (`read.go`) of what it writes (little-endian TIFF, RGGB CFA); `dng.Compression`: uncompressed 16-bit strip, lossless JPEG 16-bit tiles, or a square-root curve (anchored just below black, `LinearizationTable`) in lossless JPEG tiles: 12-bit, or 3:1/5:1/8:1 with levels picked by `CalibrateLevels` on the first frame, never coarser than twice the clip's measured noise (`noiseFloorLevels`, `tiles.go`); or, DaVinci Resolve only, the 12-bit curve as lossy DCT JPEG tiles, `resolve-3:1` ... `resolve-16:1`, quantisation scaled by `CalibrateQuant` (`dct.go` documents the tile layout and why it is off-spec) |
 | `internal/disk/`     | Free space of a folder's disk; `IsFull` recognises a full disk's error                               |
 | `internal/telemetry/` | `Conversion` (everything a usage event holds) and the Umami client; off in local builds unless `RAWCONV_STATISTICS` is set     |
 | `internal/ljpeg/`    | Lossless JPEG (T.81 SOF3) encoder, and a decoder used to verify output in tests                     |
-| `internal/dctjpeg/`  | 12-bit DCT JPEG (T.81 SOF1) encoder for the Resolve modes, and a decoder used to verify output |
+| `internal/dctjpeg/`  | 12-bit DCT JPEG (T.81 SOF1) encoder for the Resolve modes, psy-RD (`texture.go`), and a decoder used to verify output |
 | `internal/jpegbits/` | What both JPEG codecs share: markers, segments, optimal Huffman tables, entropy-coded bit I/O |
 | `internal/ffmpeg/`   | Finding ffmpeg/ffprobe, probing clips, and the processes a conversion runs (`stream.go`: packet and frame streams, audio); `ffmpeg.Tools` implements `media.Source` |
 | `internal/timecode/` | SMPTE timecode parsing, frame arithmetic and the DNG BCD encoding                                   |

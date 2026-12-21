@@ -12,6 +12,7 @@ import (
 	"rawconv/internal/cdng"
 	"rawconv/internal/media"
 	"rawconv/internal/mov"
+	"rawconv/internal/noise"
 	"rawconv/internal/transrate"
 )
 
@@ -25,6 +26,8 @@ type rawClip interface {
 	// packetSizes are what the frames take in the source.
 	packetSizes() []int
 	packet(ctx context.Context, i int) ([]byte, error)
+	// noise is the sensor's, or not known if the source no longer shows it.
+	noise() (noise.Model, error)
 	// newMovie starts the output, as ProRes RAW that is not HQ if standard.
 	newMovie(out mov.Output, standard bool) (movieWriter, error)
 }
@@ -96,6 +99,10 @@ func (c *movieClip) packet(_ context.Context, i int) ([]byte, error) {
 	return c.movie.ReadSample(c.movie.Samples[i])
 }
 
+// noise implements rawClip. What quantisation left of the noise says too
+// little about it.
+func (c *movieClip) noise() (noise.Model, error) { return noise.Model{}, nil }
+
 func (c *movieClip) newMovie(out mov.Output, standard bool) (movieWriter, error) {
 	tag := c.movie.Tag
 	if standard {
@@ -127,6 +134,18 @@ func (c *dngClip) describe(p media.Probe) transrate.Clip {
 func (c *dngClip) packetSizes() []int { return c.Sizes() }
 
 func (c *dngClip) packet(ctx context.Context, i int) ([]byte, error) { return c.Packet(ctx, i) }
+
+// noise implements rawClip. It goes by the first frame, as the calibration
+// of CinemaDNG ratios does.
+func (c *dngClip) noise() (noise.Model, error) {
+	f, err := c.Frame(0)
+	if err != nil {
+		return noise.Model{}, err
+	}
+	return noise.Measure(noise.Picture{
+		Data: f.Data, Width: f.Width, Height: f.Height, BlackLevel: f.BlackLevel, WhiteLevel: f.WhiteLevel,
+	}), nil
+}
 
 func (c *dngClip) newMovie(out mov.Output, standard bool) (movieWriter, error) {
 	tag := mov.TagProResRAWHQ

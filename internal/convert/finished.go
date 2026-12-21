@@ -27,6 +27,8 @@ type conversion struct {
 	ExposureOffset float64 `json:"exposure_offset"`
 	Audio          bool    `json:"audio"`
 	MaxFrames      int     `json:"max_frames"`
+	KeepTexture    bool    `json:"keep_texture,omitempty"`
+	NoiseAware     bool    `json:"noise_aware,omitempty"`
 	Frames         int     `json:"frames"`
 	// OutputSize is the size of the ProRes RAW file, 0 for CinemaDNG.
 	OutputSize int64 `json:"output_size,omitempty"`
@@ -39,7 +41,8 @@ func newConversion(input string, p media.Probe, opt Options) (conversion, error)
 	if err != nil {
 		return conversion{}, err
 	}
-	c := conversion{Version: version.Version, SourceSize: size, SourceModified: modified.UTC()}
+	c := conversion{Version: version.Version, SourceSize: size, SourceModified: modified.UTC(),
+		KeepTexture: opt.KeepTexture, NoiseAware: opt.usesNoise(input)}
 	if opt.Format == FormatProResRAW {
 		c.Format, c.Target = opt.Format.String(), opt.Target.String()
 		return c, nil

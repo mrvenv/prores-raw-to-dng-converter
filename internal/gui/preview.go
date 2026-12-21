@@ -97,17 +97,19 @@ type previewPane struct {
 
 // previewSetting is what decides how the right side looks.
 type previewSetting struct {
-	format      convert.Format
-	compression dng.Compression  // for CinemaDNG
-	target      transrate.Target // for ProRes RAW
+	format     convert.Format
+	dngSetting                  // the tuning is for ProRes RAW too
+	target     transrate.Target // for ProRes RAW
 }
 
 // restore is what the setting leaves of the frame.
 func (s previewSetting) restore(ctx context.Context, p *convert.Preview) (convert.RestoredFrame, error) {
 	if s.format == convert.FormatProResRAW {
-		return p.RestoreProResRAW(ctx, s.target)
+		opt := s.options()
+		opt.Format, opt.Target = s.format, s.target
+		return p.RestoreProResRAW(ctx, opt)
 	}
-	return p.Restore(s.compression)
+	return p.Restore(s.options())
 }
 
 func (s previewSetting) label() string {
@@ -129,7 +131,7 @@ func (s previewSetting) limitedNote() string {
 // typed for ProRes RAW.
 func (u *ui) previewSetting() (previewSetting, error) {
 	opt, err := u.options("")
-	return previewSetting{opt.Format, opt.Compression, opt.Target}, err
+	return previewSetting{opt.Format, newDNGSetting(opt), opt.Target}, err
 }
 
 func newPreviewPane(u *ui) *previewPane {

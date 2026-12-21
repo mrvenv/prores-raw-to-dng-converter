@@ -8,10 +8,14 @@ import (
 	"fyne.io/fyne/v2"
 
 	"rawconv/internal/convert"
-	"rawconv/internal/dng"
 	"rawconv/internal/media"
 	"rawconv/internal/transrate"
 )
+
+// dngSetting is the chosen one. Call it on the UI thread.
+func (u *ui) dngSetting() dngSetting {
+	return dngSetting{compressionByLabel(u.compression.Selected), isOn(u.keepTexture), isOn(u.noiseAware)}
+}
 
 // clipSize is the expected size of c in the chosen format, or 0 while it is
 // not known. Call it on the UI thread, holding u.mu.
@@ -26,7 +30,7 @@ func (u *ui) clipSize(c *clip) int64 {
 		}
 		return convert.EstimateProResRAW(*c.probe, c.sourceSize, target)
 	}
-	frameBytes := c.frameBytes[compressionByLabel(u.compression.Selected)]
+	frameBytes := c.frameBytes[u.dngSetting()]
 	if frameBytes == 0 {
 		return 0
 	}
@@ -36,7 +40,7 @@ func (u *ui) clipSize(c *clip) int64 {
 // isMeasuring reports whether the size of c is being measured. Call it on
 // the UI thread, holding u.mu.
 func (u *ui) isMeasuring(c *clip) bool {
-	_, tried := c.frameBytes[compressionByLabel(u.compression.Selected)]
+	_, tried := c.frameBytes[u.dngSetting()]
 	return c.convertible(convert.FormatCinemaDNG) && !tried && u.selectedFormat() == convert.FormatCinemaDNG
 }
 
@@ -90,7 +94,7 @@ func estimateText(source, total int64, known, unknown int) string {
 }
 
 // measureSizes compresses the first frame of every clip with the chosen
-// compression, in the background, for the size estimate: how far a clip can
+// settings, in the background, for the size estimate: how far a clip can
 // be compressed depends on its noise. It replaces the run before it and
 // leaves the processor to a running conversion. Call it on the UI thread.
 func (u *ui) measureSizes() {
@@ -101,11 +105,11 @@ func (u *ui) measureSizes() {
 	if u.busy || u.toolErr != nil || u.tools.FFmpeg == "" || u.selectedFormat() == convert.FormatProResRAW {
 		return
 	}
-	compression := compressionByLabel(u.compression.Selected)
+	setting := u.dngSetting()
 	u.mu.Lock()
 	var todo []*clip
 	for _, c := range u.clips {
-		if _, tried := c.frameBytes[compression]; c.convertible(convert.FormatCinemaDNG) && !tried {
+		if _, tried := c.frameBytes[setting]; c.convertible(convert.FormatCinemaDNG) && !tried {
 			todo = append(todo, c)
 		}
 	}
@@ -118,7 +122,7 @@ func (u *ui) measureSizes() {
 		u.measuring.Lock()
 		defer u.measuring.Unlock()
 		for _, c := range todo {
-			frameBytes, err := measureFrame(ctx, src, c.path, compression)
+			frameBytes, err := measureFrame(ctx, src, c.path, setting)
 			if ctx.Err() != nil {
 				return
 			}
@@ -127,9 +131,9 @@ func (u *ui) measureSizes() {
 			}
 			u.mu.Lock()
 			if c.frameBytes == nil {
-				c.frameBytes = map[dng.Compression]int64{}
+				c.frameBytes = map[dngSetting]int64{}
 			}
-			c.frameBytes[compression] = frameBytes
+			c.frameBytes[setting] = frameBytes
 			u.mu.Unlock()
 			fyne.Do(u.updateEstimate)
 		}
@@ -137,7 +141,7 @@ func (u *ui) measureSizes() {
 }
 
 // measureFrame is the size of the first frame of the clip at path.
-func measureFrame(ctx context.Context, src media.Source, path string, c dng.Compression) (int64, error) {
+func measureFrame(ctx context.Context, src media.Source, path string, s dngSetting) (int64, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -145,5 +149,5 @@ func measureFrame(ctx context.Context, src media.Source, path string, c dng.Comp
 	if err != nil {
 		return 0, err
 	}
-	return p.FrameBytes(c)
+	return p.FrameBytes(s.options())
 }

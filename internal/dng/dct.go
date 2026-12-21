@@ -47,15 +47,21 @@ func encodeDCT(f *Frame) (encodedImage, error) {
 	if f.QuantScale <= 0 {
 		return encodedImage{}, fmt.Errorf("dng: %v needs a QuantScale (see CalibrateQuant)", f.Compression)
 	}
-	q := dctjpeg.ScaledQuant(f.QuantScale)
-	return dctTiling(f).encode(f, curveFor(levels12, f.BlackLevel), dctBitsPerSample, dctTileEncoder(&q))
+	return dctTiling(f).encode(f, f.curve(levels12), dctBitsPerSample, dctTileEncoder(f.dctSettings(f.QuantScale)))
+}
+
+// dctSettings quantise f with the table scaled by scale.
+func (f *Frame) dctSettings(scale float64) *dctjpeg.Settings {
+	return &dctjpeg.Settings{
+		Quant: dctjpeg.ScaledQuant(scale), KeepTexture: f.KeepTexture, NoiseSigma: f.curve(levels12).sigma(f.Noise),
+	}
 }
 
 // dctTileEncoder encodes a tile as a DCT JPEG of half its rows with two
 // components (see the layout above).
-func dctTileEncoder(q *dctjpeg.Quant) tileEncoder {
+func dctTileEncoder(s *dctjpeg.Settings) tileEncoder {
 	return func(buf []uint16, t tiling) ([]byte, error) {
-		return dctjpeg.Encode(buf, t.width, t.height/ljpegComponents, ljpegComponents, q)
+		return dctjpeg.Encode(buf, t.width, t.height/ljpegComponents, ljpegComponents, s)
 	}
 }
 
@@ -68,10 +74,9 @@ func CalibrateQuant(f *Frame) (float64, float64, error) {
 	if !f.Compression.IsDCT() || target <= 0 {
 		return 0, 0, fmt.Errorf("dng: %v is not a DCT mode", f.Compression)
 	}
-	t, c := dctTiling(f), curveFor(levels12, f.BlackLevel)
+	t, c := dctTiling(f), f.curve(levels12)
 	ratio := func(scale float64) (float64, error) {
-		q := dctjpeg.ScaledQuant(scale)
-		return t.estimateRatio(f, c, dctTileEncoder(&q))
+		return t.estimateRatio(f, c, dctTileEncoder(f.dctSettings(scale)))
 	}
 	lo, hi := minQuantScale, maxQuantScale
 	hiRatio, err := ratio(hi)

@@ -69,7 +69,7 @@ func TestEstimateUsesMeasuredFrames(t *testing.T) {
 	if u.estimate.Text != estimateMeasuring {
 		t.Errorf("before measuring: %q", u.estimate.Text)
 	}
-	u.clips = append(u.clips, &clip{probe: probe, sourceSize: 1e9, frameBytes: map[dng.Compression]int64{dng.Ratio8: frameBytes}})
+	u.clips = append(u.clips, &clip{probe: probe, sourceSize: 1e9, frameBytes: map[dngSetting]int64{{compression: dng.Ratio8}: frameBytes}})
 	u.updateEstimate()
 	if want := "1.0 GB → ≈ 500 MB\n1 clip (+1 not measured yet)"; u.estimate.Text != want {
 		t.Errorf("got %q, want %q", u.estimate.Text, want)
@@ -78,7 +78,7 @@ func TestEstimateUsesMeasuredFrames(t *testing.T) {
 
 func TestMeasureFrame(t *testing.T) {
 	const want = testFrameSide * testFrameSide * 2
-	got, err := measureFrame(context.Background(), oneFrameSource{}, "clip.mov", dng.Uncompressed)
+	got, err := measureFrame(context.Background(), oneFrameSource{}, "clip.mov", dngSetting{compression: dng.Uncompressed})
 	if err != nil || got != want {
 		t.Errorf("got %d, %v, want %d", got, err, want)
 	}

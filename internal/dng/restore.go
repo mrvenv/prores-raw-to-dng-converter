@@ -38,7 +38,7 @@ func Restore(f *Frame) (Restored, error) {
 	}
 	// Lossless JPEG returns the curve's codes unchanged, so only the curve
 	// itself has to be applied and undone.
-	c := curveFor(levels, f.BlackLevel)
+	c := f.curve(levels)
 	r.Data = make([]byte, len(f.Data))
 	for i := 0; i+1 < len(f.Data); i += bytesPerSample {
 		le.PutUint16(r.Data[i:], uint16(c.table[c.encode[le.Uint16(f.Data[i:])]]))
@@ -65,7 +65,7 @@ func (e encodedImage) size() int {
 
 // restoreDCT decodes the tiles of f written by encodeDCT.
 func restoreDCT(f *Frame, tiles [][]byte) ([]byte, error) {
-	t, table := dctTiling(f), curveFor(levels12, f.BlackLevel).table
+	t, table := dctTiling(f), f.curve(levels12).table
 	out := make([]byte, len(f.Data))
 	errs := make([]error, len(tiles))
 	var wg sync.WaitGroup

@@ -21,7 +21,7 @@ func gradient(w, h int) []uint16 {
 
 func roundTrip(t *testing.T, samples []uint16, w, h int, q Quant) (maxErr float64, size int) {
 	t.Helper()
-	enc, err := Encode(samples, w, h, 2, &q)
+	enc, err := Encode(samples, w, h, 2, &Settings{Quant: q})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestExtremeValues(t *testing.T) {
 
 func TestHeader(t *testing.T) {
 	q := ScaledQuant(1)
-	enc, err := Encode(make([]uint16, 16*8*2), 16, 8, 2, &q)
+	enc, err := Encode(make([]uint16, 16*8*2), 16, 8, 2, &Settings{Quant: q})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestRejectsBadInput(t *testing.T) {
 		{"wrong length", 5, 8, 8, 2},
 		{"no components", 0, 8, 8, 0},
 	} {
-		if _, err := Encode(make([]uint16, c.n), c.w, c.h, c.comp, &q); err == nil {
+		if _, err := Encode(make([]uint16, c.n), c.w, c.h, c.comp, &Settings{Quant: q}); err == nil {
 			t.Errorf("%s: accepted", c.name)
 		}
 	}

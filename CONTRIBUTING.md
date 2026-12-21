@@ -74,6 +74,7 @@ Open the pull request against `dev`. Before that:
 | `internal/prr` | ProRes RAW frames (`prrf` packets): header, tiles, quantised coefficients in both directions, and an inverse DCT for the preview; ported from FFmpeg |
 | `internal/transrate` | Making ProRes RAW frames smaller: requantisation, rate-distortion optimisation, target sizes |
 | `internal/mov` | Copying a QuickTime file with other video samples, and making one from nothing (`create.go`) |
+| `internal/noise` | Poisson-Gaussian noise of the sensor, measured from a frame |
 | `internal/testclip` | ProRes RAW packets and movies of noise for tests |
 | `internal/dng` | CinemaDNG frames; `dng.go` the writer, `read.go` the reader, `tiles.go` lossless and curve modes, `dct.go` the Resolve modes, `restore.go` a frame as a reader gets it back |
 | `internal/disk` | Free space of a folder's disk, and recognising a full one |
@@ -152,6 +153,24 @@ measured. `Budget` gives each frame a share in proportion to its source size and
 spreads what earlier frames left over. Sizes are settled in frame order, so the file
 does not depend on timing or the number of cores.
 
+**Tuning** (`transrate/tuning.go`) changes what `D` counts; the budget stays. The error
+is summed per 8x8 block, in codes of the linearisation curve.
+
+- `KeepTexture` (psy-RD) adds `(A - A')² / 63`, where `A` and `A'` are the sums of the AC
+  coefficients' sizes before and after. Encoders such as x264 compare energies or Hadamard
+  sums; squared sizes would mostly react to strong edges here. A tile has only its scale
+  to choose, so the effect is small. A `textureStrength` of 4 made midtones rougher
+  than the source.
+- `Noise` divides `D` by the variance of the sensor's noise, `Gain * signal + Floor`, at
+  the block's brightness, taken through the slope of the curve (`prr.Frame.Linear`).
+  `noise.Measure` fits it to the flattest patches of the first frame. Only a `rawClip`
+  with sensels, a CinemaDNG folder, has it: quantisation has already cut the noise of a
+  ProRes RAW packet. With both on, texture counts only above what noise alone would give.
+
+At 1.3 bits a sensel, on a frame of a GH7 and one of a Sony clip, `Noise` cut the error in
+the brightest areas, measured in units of the noise, by 40 to 60%; midtones got up to 25%
+worse. These DNG frames were made from ProRes RAW, not by a camera.
+
 **Bitstream** (`internal/prr`). Coding a GH7 clip's own coefficients again gives the
 same bytes; Atomos recorders end about 4% of tiles with a spare code, so there only
 the coefficients match. Two things to know:
@@ -211,6 +230,19 @@ because coarser steps posterise and white balance turns that into colour
 blotches. Every curve mode declares 12 bits with a full 4096-entry table:
 macOS renders frames under 8 bits black and Resolve garbled an 8-bit frame
 with a short table.
+
+With `Frame.Noise` (`Options.NoiseAware`) the root becomes the generalised Anscombe
+transform: `Floor/Gain` is added under it, so read noise is equal at every brightness too.
+The curve starts `curveFootroom` below black, which already lifts the signal that much, so
+a clip with little read noise, such as our GH7 sample, keeps the same curve.
+
+**Texture** (`dctjpeg/texture.go`, `Options.KeepTexture`): psy-RD for the Resolve modes.
+Coefficients that were rounded down are rounded up, the closest first, while the texture
+that brings back is worth the error and the bits, and never past the contrast the block
+had. `CalibrateQuant` runs with it, so the ratio stays and the table gets coarser. At
+`resolve-12:1` it kept about 45% of the contrast of grain in shadows instead of 35%, with
+an error 11 to 18% larger; at `resolve-5:1` it changed next to nothing. With a noise model,
+only texture above the noise counts.
 
 **Resolve modes** (`dct.go`): the 12-bit curve as DCT JPEG (SOF1), quantised
 with T.81 table K.1 scaled by `CalibrateQuant`. DNG allows DCT only for

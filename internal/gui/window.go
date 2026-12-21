@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"slices"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
@@ -62,6 +64,8 @@ func (u *ui) buildClips() fyne.CanvasObject {
 // buildSettings is what to convert to, where, and the button that does it.
 func (u *ui) buildSettings() fyne.CanvasObject {
 	u.settings = container.NewVBox()
+	u.keepTexture = u.savedCheck(keepTextureLabel, prefKeepTexture)
+	u.noiseAware = u.savedCheck(noiseAwareLabel, prefNoiseAware)
 	u.audio = widget.NewCheck(audioLabel, nil)
 	u.audio.SetChecked(true)
 	u.buildCompression()
@@ -86,7 +90,7 @@ func (u *ui) buildSettings() fyne.CanvasObject {
 	u.cancel.Hide()
 
 	u.settings.Objects = []fyne.CanvasObject{
-		heading(formatLabel), format, u.dngSettings, u.rawSettings,
+		heading(formatLabel), format, u.dngSettings, u.rawSettings, u.keepTexture, u.noiseAware,
 		// What differs between the formats is above the spacer, so that the
 		// rest stays in its place when the format changes.
 		layout.NewSpacer(), u.estimate,
@@ -102,6 +106,7 @@ func heading(text string) fyne.CanvasObject {
 func (u *ui) buildCompression() {
 	u.compression = widget.NewSelect(compressionLabels(), func(label string) {
 		u.app.Preferences().SetString(prefCompression, compressionByLabel(label).String())
+		u.syncTuning()
 		u.updateEstimate()
 		u.measureSizes()
 		u.syncPreview()
@@ -167,12 +172,13 @@ func (u *ui) buildFormat() fyne.CanvasObject {
 		u.syncPreview()
 	}
 	u.dngSettings = container.NewVBox(widget.NewLabel(compressionLabel), u.compression,
-		widget.NewLabel(exposureLabel), u.exposure, u.audio)
+		container.NewBorder(nil, nil, widget.NewLabel(exposureLabel), nil, u.exposure), u.audio)
 	u.rawSettings = container.NewVBox(widget.NewLabel(targetLabel), u.target)
 
 	u.format = widget.NewRadioGroup(formatLabels(), func(label string) {
 		prefs.SetString(prefFormat, formatByLabel(label).String())
 		showFor(u.selectedFormat(), u.dngSettings, u.rawSettings)
+		u.syncTuning()
 		u.settings.Refresh()
 		u.updateEstimate()
 		u.measureSizes()
@@ -185,6 +191,40 @@ func (u *ui) buildFormat() fyne.CanvasObject {
 	}
 	u.format.SetSelected(saved.Label())
 	return u.format
+}
+
+// savedCheck is a check box of a setting that the preview shows, remembered
+// under the preference key.
+func (u *ui) savedCheck(label, key string) *widget.Check {
+	prefs := u.app.Preferences()
+	check := widget.NewCheck(label, nil)
+	check.SetChecked(prefs.Bool(key))
+	check.OnChanged = func(on bool) {
+		prefs.SetBool(key, on)
+		u.updateEstimate()
+		u.measureSizes()
+		u.syncPreview()
+	}
+	return check
+}
+
+// syncTuning enables the tuning options that change what is made with the
+// other settings from the clips in the list. Call it on the UI thread.
+func (u *ui) syncTuning() {
+	u.mu.Lock()
+	hasDNG := slices.ContainsFunc(u.clips, func(c *clip) bool { return !isClip(c.path) })
+	u.mu.Unlock()
+	format, compression := u.selectedFormat(), compressionByLabel(u.compression.Selected)
+	enable(u.keepTexture, convert.TextureApplies(format, compression))
+	enable(u.noiseAware, convert.NoiseApplies(format, compression, hasDNG))
+}
+
+func enable(w fyne.Disableable, on bool) {
+	if on {
+		w.Enable()
+	} else {
+		w.Disable()
+	}
 }
 
 // showFor shows the settings of format f and hides the other ones.

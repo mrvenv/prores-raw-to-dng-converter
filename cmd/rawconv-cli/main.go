@@ -42,6 +42,8 @@ const (
 	ratioFlag       = "target-ratio"
 	sizeFlag        = "target-size"
 	profileFlag     = "profile"
+	psyFlag         = "psy-rd"
+	noiseFlag       = "noise-aware"
 	compressionFlag = "compression"
 	exposureFlag    = "exposure"
 	framesFlag      = "frames"
@@ -97,6 +99,8 @@ func parseFlags(fs *flag.FlagSet, args []string) (settings, error) {
 	ratio := fs.Float64(ratioFlag, defaultRatio, "size of each clip as a part of the source, over 0 and up to 1 (prores-raw only)")
 	size := fs.String(sizeFlag, "", "size of each clip, such as 30G or 800M (prores-raw only)")
 	profile := fs.String(profileFlag, "", "standard: the usual bitrate of ProRes RAW that is not HQ (prores-raw only)")
+	fs.BoolVar(&o.KeepTexture, psyFlag, false, "spend more of the size on texture and grain that would vanish (prores-raw, or a resolve-* compression)")
+	fs.BoolVar(&o.NoiseAware, noiseFlag, false, "spend less of the size on what the sensor's noise hides (dng with 12bit or a ratio, or CinemaDNG clips to prores-raw)")
 	fs.BoolVar(&s.passthrough, "passthrough-test", false, "write nothing; check that the ProRes RAW transcoder reproduces every coefficient of the clips")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), usageLine)

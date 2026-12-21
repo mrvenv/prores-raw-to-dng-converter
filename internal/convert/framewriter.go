@@ -11,6 +11,7 @@ import (
 	"rawconv/internal/color"
 	"rawconv/internal/dng"
 	"rawconv/internal/media"
+	"rawconv/internal/noise"
 	"rawconv/internal/prr"
 	"rawconv/internal/timecode"
 	"rawconv/internal/version"
@@ -35,7 +36,10 @@ type frameWriter struct {
 	probe        media.Probe
 	tc           *timecode.TC
 	compression  dng.Compression
-	camera       CameraInfo
+	keepTexture  bool // Options.KeepTexture
+	// noise is measured once, from the first frame, for Options.NoiseAware.
+	noise  noise.Model
+	camera CameraInfo
 	// exposureOffset is Options.ExposureOffset.
 	exposureOffset float64
 	// curveLevels and quantScale are set once, from the first frame, for
@@ -56,6 +60,16 @@ func (w *frameWriter) measureColor(first job) color.Info {
 		w.auto = color.Measure(first.buf, first.hdr)
 	}
 	return w.color(first.hdr)
+}
+
+// measureNoise measures the sensor's noise in the first frame. A frame from
+// ProRes RAW shows less than the sensor had, but the curve goes mostly by how
+// the noise changes with the light.
+func (w *frameWriter) measureNoise(first job) {
+	w.noise = noise.Measure(noise.Picture{
+		Data: first.buf, Width: first.hdr.Width, Height: first.hdr.Height,
+		BlackLevel: first.hdr.BlackLevel(), WhiteLevel: first.hdr.WhiteLevel(),
+	})
 }
 
 // limited reports whether calibrate could not reach the mode's ratio.
@@ -162,6 +176,7 @@ func (w frameWriter) frame(j job) *dng.Frame {
 	}
 	f := &dng.Frame{
 		Width: h.Width, Height: h.Height, Data: j.buf, Compression: w.compression, CurveLevels: w.curveLevels, QuantScale: w.quantScale,
+		Noise: w.noise, KeepTexture: w.keepTexture,
 		Make: cam.Make, Model: cam.Model, UniqueCameraModel: ucm, Software: version.Software,
 		Description: description, DateTime: shot,
 		Exif:       dng.Exif{ISO: cam.ISO, FNumber: cam.FNumber, ExposureTime: cam.ExposureTime},

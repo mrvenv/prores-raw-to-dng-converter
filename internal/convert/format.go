@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"rawconv/internal/cdng"
+	"rawconv/internal/dng"
 	"rawconv/internal/media"
 	"rawconv/internal/transrate"
 )
@@ -52,12 +54,20 @@ func ParseFormat(s string) (Format, error) {
 // Errors of Options.Validate.
 var (
 	errNoTarget   = errors.New("ProRes RAW output needs a target size")
+	errNoTexture  = errors.New("this compression smooths no texture; psy-RD is for the resolve-* modes and ProRes RAW")
+	errNoCurve    = errors.New("this compression loses nothing that a noise model could help with; choose 12bit, a ratio or ProRes RAW")
 	errWholeClips = errors.New("ProRes RAW output is always the whole clip; the number of frames cannot be limited")
 )
 
 // Validate reports settings that cannot be used.
 func (o Options) Validate() error {
 	if o.Format != FormatProResRAW {
+		if o.KeepTexture && !TextureApplies(o.Format, o.Compression) {
+			return errNoTexture
+		}
+		if o.NoiseAware && !NoiseApplies(o.Format, o.Compression, true) {
+			return errNoCurve
+		}
 		return ValidateExposureOffset(o.ExposureOffset)
 	}
 	if !o.Target.IsSet() {
@@ -67,6 +77,21 @@ func (o Options) Validate() error {
 		return errWholeClips
 	}
 	return nil
+}
+
+// TextureApplies reports whether KeepTexture changes what is made: only DCT
+// compression smooths texture away. c is for CinemaDNG.
+func TextureApplies(f Format, c dng.Compression) bool { return f == FormatProResRAW || c.IsDCT() }
+
+// NoiseApplies reports whether NoiseAware changes what is made. c is for
+// CinemaDNG; fromDNG is whether the source is. ProRes RAW made from ProRes
+// RAW is left out: there quantisation has changed the noise, and no CinemaDNG
+// is involved whose curve it could shape.
+func NoiseApplies(f Format, c dng.Compression, fromDNG bool) bool {
+	if f == FormatProResRAW {
+		return fromDNG
+	}
+	return c.HasCurve()
 }
 
 // errOnlyProResRAW: CinemaDNG was asked for from CinemaDNG.
@@ -87,13 +112,32 @@ func (f Format) Accepts(p media.Probe) error {
 // of its own.
 const pathPercent = "pct"
 
+// Endings of output names that keep versions with other tuning apart.
+const (
+	keepTextureSuffix = "-psy"
+	noiseAwareSuffix  = "-noise"
+)
+
 // outputName is the name of the folder and files made from input: see
-// OutputName, or "clip_prores-raw-50pct".
+// OutputName, or "clip_prores-raw-50pct"; both end in "-psy-noise" with
+// that tuning.
 func (o Options) outputName(input string) string {
-	if o.Format != FormatProResRAW {
-		return OutputName(input, o.Compression)
+	name := OutputName(input, o.Compression)
+	if o.Format == FormatProResRAW {
+		name = clipName(input) + nameSeparator + o.Format.String() + "-" + strings.ReplaceAll(o.Target.String(), "%", pathPercent)
 	}
-	return clipName(input) + nameSeparator + o.Format.String() + "-" + strings.ReplaceAll(o.Target.String(), "%", pathPercent)
+	if o.KeepTexture {
+		name += keepTextureSuffix
+	}
+	if o.usesNoise(input) {
+		name += noiseAwareSuffix
+	}
+	return name
+}
+
+// usesNoise reports whether NoiseAware changes what is made from input.
+func (o Options) usesNoise(input string) bool {
+	return o.NoiseAware && NoiseApplies(o.Format, o.Compression, cdng.IsClip(input))
 }
 
 // EstimateProResRAW is about how large the clip probed as p, a file of

@@ -31,7 +31,13 @@ type Options struct {
 	// ExposureOffset are for CinemaDNG only.
 	Format Format
 	// Target is the size to aim at with FormatProResRAW.
-	Target    transrate.Target
+	Target transrate.Target
+	// KeepTexture (psy-RD) and NoiseAware (Poisson-Gaussian noise model) say
+	// what to spend the size on. TextureApplies and NoiseApplies tell where
+	// they have an effect.
+	KeepTexture bool
+	NoiseAware  bool
+
 	Audio     bool
 	Workers   int // parallel DNG writers, or tiles worked on; 0 = auto
 	MaxFrames int // 0 = all

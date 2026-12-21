@@ -96,6 +96,21 @@ func (f *Frame) linear(code uint32) uint16 {
 	return uint16(min((from<<segmentBits+(to-from)&maxCode*(code&mask)+half)>>segmentBits, maxCode))
 }
 
+// Linear is the sample, black level included, that a code of the
+// linearisation curve stands for, and how many codes a unit of light takes
+// there. Codes past either end count as the end.
+func (f *Frame) Linear(code float64) (sample, slope float64) {
+	code = min(max(code, 0), maxCode)
+	segment := int(code) >> segmentBits
+	from, to := float64(f.curve[segment]), float64(maxCode+1)
+	if segment+1 < curvePoints {
+		to = float64(f.curve[segment+1])
+	}
+	const length = 1 << segmentBits
+	width := max(to-from, 1) // a curve may stand still
+	return from + (code-float64(segment*length))/length*width, length / width
+}
+
 // inverseDCT transforms a dequantised block in place: rows, then columns.
 func inverseDCT(b *[blockCoeffs]int32) {
 	for i := 0; i < blockCoeffs; i += blockSide {

@@ -9,6 +9,7 @@ import (
 	"runtime"
 
 	"rawconv/internal/mov"
+	"rawconv/internal/noise"
 	"rawconv/internal/prr"
 	"rawconv/internal/transrate"
 )
@@ -71,13 +72,17 @@ func (o Options) writeClip(ctx context.Context, clip rawClip, out mov.Output, bu
 	if err != nil {
 		return 0, err
 	}
+	tuning, err := o.tuning(clip)
+	if err != nil {
+		return 0, err
+	}
 	workers := o.Workers
 	if workers <= 0 {
 		workers = runtime.NumCPU()
 	}
 	video := clip.describe(res.Probe).VideoBytes
 	t := &transcoder{
-		clip: clip, pool: transrate.NewPool(workers),
+		clip: clip, pool: transrate.NewPool(workers), tuning: tuning,
 		budget: transrate.NewBudget(budget, video), ratio: float64(max(budget, 0)) / float64(max(video, 1)),
 	}
 	total := len(clip.packetSizes())
@@ -107,6 +112,29 @@ func (o Options) writeClip(ctx context.Context, clip rawClip, out mov.Output, bu
 	return w.Close()
 }
 
+// tuning is how to share out the bits of clip's frames.
+func (o Options) tuning(clip rawClip) (transrate.Tuning, error) {
+	t := transrate.Tuning{KeepTexture: o.KeepTexture}
+	if !o.NoiseAware {
+		return t, nil
+	}
+	var err error
+	if t.Noise, err = clip.noise(); err != nil {
+		return t, fmt.Errorf("measure noise: %w", err)
+	}
+	o.logNoise(t.Noise)
+	return t, nil
+}
+
+// logNoise reports the noise that NoiseAware works with.
+func (o Options) logNoise(n noise.Model) {
+	if !n.IsKnown() {
+		o.logf("warning: the clip is converted without the noise model: its sensor noise cannot be measured")
+		return
+	}
+	o.logf("noise: variance %.3g x signal + %.3g", n.Gain, n.Floor)
+}
+
 // transcoder makes the frames of a clip smaller. Frames are measured and
 // coded in parallel; in between, their sizes are settled one after another,
 // so each frame's budget knows exactly what those before it took and the
@@ -115,6 +143,7 @@ type transcoder struct {
 	clip   rawClip
 	pool   *transrate.Pool
 	budget *transrate.Budget
+	tuning transrate.Tuning
 	// ratio is the part of its size that a frame keeps on average.
 	ratio   float64
 	limited int // frames that did not fit their budget
@@ -188,7 +217,7 @@ func (t *transcoder) measure(ctx context.Context, i, size int) (*transrate.Frame
 	if err != nil {
 		return nil, err
 	}
-	return transrate.Analyze(ctx, t.pool, pkt, int(t.ratio*float64(size)))
+	return transrate.Analyze(ctx, t.pool, pkt, transrate.Goal{Budget: int(t.ratio * float64(size)), Tuning: t.tuning})
 }
 
 // settle picks how to store the next frame, of size bytes in the source.

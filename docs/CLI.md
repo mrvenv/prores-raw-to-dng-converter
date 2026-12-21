@@ -69,6 +69,16 @@ half its size.
 | `-target-size <size>` | Size of each clip: `30G`, `800M`; decimal units, as drive makers count |
 | `-profile standard` | The usual bitrate of ProRes RAW that is not HQ |
 
+### Tuning
+
+These change where the detail goes, not how large the clip gets; see
+[What to spend the size on](USAGE.md#what-to-spend-the-size-on).
+
+| Flag | Meaning | Works with |
+| --- | --- | --- |
+| `-psy-rd` | Keep more texture and grain | `prores-raw`; `dng` with a `resolve-*` compression |
+| `-noise-aware` | Spend less on what the sensor's noise hides | `prores-raw` from CinemaDNG; `dng` with `12bit` or any ratio |
+
 ### Testing
 
 `-passthrough-test` writes nothing. It takes every frame of the clips apart, puts it

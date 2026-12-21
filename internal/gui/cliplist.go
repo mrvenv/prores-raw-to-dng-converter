@@ -214,11 +214,13 @@ func (u *ui) clearClips() {
 }
 
 // refreshList redraws the clip list after clips were added or removed,
-// showing the drop hint only while it is empty. Call it on the UI thread.
+// showing the drop hint only while it is empty, and offers the tuning that
+// works on them. Call it on the UI thread.
 func (u *ui) refreshList() {
 	u.mu.Lock()
 	empty := len(u.clips) == 0
 	u.mu.Unlock()
+	u.syncTuning()
 	if empty {
 		u.hint.Show()
 	} else {

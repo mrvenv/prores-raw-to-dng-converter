@@ -63,3 +63,19 @@ func TestEncodePicture(t *testing.T) {
 		t.Errorf("off by %.1f on average, %.1f rms, %.1f at most; %.1f rms is expected", mean, rms, worst, usual)
 	}
 }
+
+// The default curve has 8192 codes for the first 512 levels, and as many for
+// every later doubling from 512 on.
+func TestLinear(t *testing.T) {
+	f, err := prr.NewFrame(prr.Header{Width: 16, Height: 16, Vendor: "test"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for code, want := range map[float64][2]float64{
+		-1: {0, 16}, 4096: {256, 16}, 8192: {512, 16}, 16384: {1024, 8}, 20480: {1536, 8}, 57344: {32768, 0.25}, 61440: {49152, 0.25},
+	} {
+		if sample, slope := f.Linear(code); sample != want[0] || slope != want[1] {
+			t.Errorf("code %v: %v with a slope of %v, want %v", code, sample, slope, want)
+		}
+	}
+}
