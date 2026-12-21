@@ -119,7 +119,7 @@ func (p *Preview) calibrated(c dng.Compression) (*frameWriter, error) {
 // checkCodec reports a clip that is not ProRes RAW.
 func checkCodec(input string, p ffmpeg.Probe) error {
 	if p.Codec != ffmpeg.ProResRAWCodec {
-		return fmt.Errorf("%s: codec is %q, not ProRes RAW", filepath.Base(input), p.Codec)
+		return fmt.Errorf("%s: codec is %q, %w", filepath.Base(input), p.Codec, ErrNotProResRAW)
 	}
 	return nil
 }

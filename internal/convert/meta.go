@@ -42,6 +42,7 @@ const (
 // CameraInfo is what the clip's metadata says about the shot.
 type CameraInfo struct {
 	Make, Model   string // the camera
+	Named         bool   // Model is from keyCameraName, which the owner may have set
 	Recorder      string // external recorder, e.g. "Atomos ShogunInferno 9.0"
 	ISO           int
 	FNumber       float64
@@ -83,6 +84,15 @@ func (c CameraInfo) UniqueModel() string {
 	return strings.TrimSpace(c.Make + " " + c.Model)
 }
 
+// PublicModel is UniqueModel without a name the camera's owner may have
+// given it, which could identify them; a checked camera's name is a model.
+func (c CameraInfo) PublicModel() string {
+	if _, checked := cameraExposureOffsets[c.UniqueModel()]; c.Named && !checked {
+		return c.Make
+	}
+	return c.UniqueModel()
+}
+
 // cameraInfoFromProbe reads camera metadata from the container tags. The
 // recorder's own make/model (TIFF keys) is kept apart from the camera's so
 // an Atomos recording is not labelled as an Atomos camera.
@@ -98,7 +108,7 @@ func cameraInfoFromProbe(p ffmpeg.Probe) CameraInfo {
 	c.Make = first(tags, keyManufacturer, keyQTMake, keyMake)
 	for _, k := range []string{keyModelName, keyCameraName, keyQTModel, keyModel} {
 		if v := lookup(tags, k); v != "" && v != recorderModel {
-			c.Model = v
+			c.Model, c.Named = v, k == keyCameraName
 			break
 		}
 	}

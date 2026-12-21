@@ -70,8 +70,8 @@ func newFakeSource(codec string) *fakeSource {
 
 func TestConvertRejectsOtherCodecs(t *testing.T) {
 	src := newFakeSource("h264")
-	if _, err := Convert(context.Background(), src, "clip.mov", Options{OutDir: t.TempDir()}); err == nil {
-		t.Fatal("want an error for a non-ProRes RAW clip")
+	if _, err := Convert(context.Background(), src, "clip.mov", Options{OutDir: t.TempDir()}); !errors.Is(err, ErrNotProResRAW) {
+		t.Fatalf("got %v, want ErrNotProResRAW", err)
 	}
 	if src.packets.waited || src.frames.waited {
 		t.Error("streams were opened for a rejected clip")
@@ -131,6 +131,19 @@ func prrfPacket(width, height, senselRange int) []byte {
 		be.PutUint32(pkt[matrixStart+floatLen*(i*matrixSide+i):], math.Float32bits(1))
 	}
 	return pkt
+}
+
+func TestConvertReportsShortFrame(t *testing.T) {
+	src := newFakeSource(ffmpeg.ProResRAWCodec)
+	src.probe.FormatTags = gh7Tags
+	src.packets.Reader = bytes.NewReader(prrfPacket(16, 16, testRange))
+	res, err := Convert(context.Background(), src, "clip.mov", Options{OutDir: t.TempDir(), Compression: dng.Uncompressed})
+	if !errors.Is(err, ErrDecode) {
+		t.Errorf("got %v, want ErrDecode", err)
+	}
+	if res.Camera.Model != "DC-GH7" || res.Probe.Codec != ffmpeg.ProResRAWCodec {
+		t.Errorf("the failed clip is not described: %+v", res)
+	}
 }
 
 func TestConvertMeasuresMissingColour(t *testing.T) {

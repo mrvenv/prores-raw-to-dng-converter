@@ -2,6 +2,9 @@ package disk
 
 import "golang.org/x/sys/windows"
 
+// errFull is the system's error for a full disk.
+const errFull = windows.ERROR_DISK_FULL
+
 func freeAt(path string) (int64, error) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {

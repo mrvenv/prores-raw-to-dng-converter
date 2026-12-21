@@ -4,6 +4,9 @@ package disk
 
 import "golang.org/x/sys/unix"
 
+// errFull is the system's error for a full disk.
+const errFull = unix.ENOSPC
+
 func freeAt(path string) (int64, error) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(path, &st); err != nil {

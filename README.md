@@ -14,7 +14,8 @@ Free and open source, for macOS, Windows and Linux.
 [Install](docs/INSTALLATION.md) ·
 [Use](docs/USAGE.md) ·
 [Compression](docs/COMPRESSION.md) ·
-[Command line](docs/CLI.md)
+[Command line](docs/CLI.md) ·
+[Privacy](docs/PRIVACY.md)
 
 <img src="docs/images/app.png" width="720" alt="The app converting two clips: a progress bar for each clip, the output folder, the compression menu and the log">
 

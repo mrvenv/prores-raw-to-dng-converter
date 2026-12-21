@@ -1,4 +1,4 @@
-// Package disk tells how much room a folder's disk has.
+// Package disk tells how much room a folder's disk has, and when it ran out.
 package disk
 
 import (
@@ -8,6 +8,9 @@ import (
 	"os"
 	"path/filepath"
 )
+
+// IsFull reports whether err says that a disk has no room left.
+func IsFull(err error) bool { return errors.Is(err, errFull) }
 
 // Free is how many bytes the current user can still write under dir. The
 // folder need not exist yet: its nearest existing parent is asked.

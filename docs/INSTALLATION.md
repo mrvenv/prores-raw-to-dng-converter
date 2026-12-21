@@ -77,6 +77,6 @@ Compare the archive's checksum with `SHA256SUMS.txt` on the release page:
 - **Update:** download the new version and replace the old app or folder. On
   macOS and Windows the first-launch step is needed again.
 - **Uninstall:** delete the app or folder. Only a small settings file with your
-  output folder and compression stays behind.
+  output folder, compression and statistics choice stays behind.
 
 **Next:** [convert your first clip](USAGE.md).

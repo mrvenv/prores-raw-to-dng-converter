@@ -140,6 +140,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 - The GUI is a thin layer over `internal/convert`: no format or pipeline logic in it.
 - Settings persist through `app.Preferences()` under named keys.
 - Window sizes and spacing are named constants.
+- Usage statistics are sent only after the user agreed, only through `internal/telemetry`, and only the fields listed in `docs/PRIVACY.md`; no file names, paths or error texts (`CONTRIBUTING.md`, "Statistics").
 
 ## CLI (`cmd/rawconv-cli`)
 
@@ -178,6 +179,7 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `main.go`            | Desktop app: clip list, drag and drop, output folder, progress, log                                 |
 | `preview.go`         | Preview window: first frame, original against the chosen compression, zoom; its menus mirror the main window's |
 | `support.go`, `assets/` | The app's support strip: donation link and its animated logo                                   |
+| `statistics.go`      | Consent to anonymous usage statistics: the question, the menu, sending an event after a conversion   |
 | `docs/index.html`, `docs/_config.yml`, `docs/_layouts/`, `docs/_includes/`, `docs/site/` | GitHub Pages site: landing page, the layout that shows `docs/*.md`, and the analytics script both load (`CONTRIBUTING.md`, "Website") |
 | `docs/images/`       | Screenshots the docs show; `app.png` (main window) and `preview.png` are retaken when their window changes |
 | `cmd/rawconv-cli/`   | Command-line converter (`-o`, `-audio`, `-frames`, `-j`, `-compression`, `-exposure`, `-force`, `-version`)                |
@@ -193,7 +195,8 @@ We build on Robert Martin's "Clean Code" and on "Effective Go". Code is for huma
 | `internal/convert/`  | The pipeline: probe, ffmpeg streams, parallel DNG writes, audio; `color.go` builds colour matrices; `exposure.go` holds the exposure offset of each checked camera; `meta.go` reads camera/recorder/ISO/shutter/aperture/date from QuickTime tags (camera and external recorder kept apart) and writes `metadata.json` with every source tag; `finished.go` records a finished conversion there and skips it next time; `preview.go`, `render.go` load, compress and draw the first frame for the preview |
 | `internal/prr/`      | ProRes RAW frame header (`prrf` packet) parser and packet reader                                    |
 | `internal/dng/`      | Single-frame CinemaDNG writer (little-endian TIFF, RGGB CFA); `dng.Compression`: uncompressed 16-bit strip, lossless JPEG 16-bit tiles, or a square-root curve (anchored just below black, `LinearizationTable`) in lossless JPEG tiles: 12-bit, or 3:1/5:1/8:1 with levels picked by `CalibrateLevels` on the first frame, never coarser than twice the clip's measured noise (`noiseFloorLevels`, `tiles.go`); or, DaVinci Resolve only, the 12-bit curve as lossy DCT JPEG tiles, `resolve-3:1` ... `resolve-16:1`, quantisation scaled by `CalibrateQuant` (`dct.go` documents the tile layout and why it is off-spec) |
-| `internal/disk/`     | Free space of a folder's disk                                                                       |
+| `internal/disk/`     | Free space of a folder's disk; `IsFull` recognises a full disk's error                               |
+| `internal/telemetry/` | `Conversion` (everything a usage event holds) and the Umami client; unavailable in local builds     |
 | `internal/ljpeg/`    | Lossless JPEG (T.81 SOF3) encoder, and a decoder used to verify output in tests                     |
 | `internal/dctjpeg/`  | 12-bit DCT JPEG (T.81 SOF1) encoder for the Resolve modes, and a decoder used to verify output |
 | `internal/jpegbits/` | What both JPEG codecs share: markers, segments, optimal Huffman tables, entropy-coded bit I/O |
@@ -236,6 +239,7 @@ No README files next to code. When a feature gets a user doc, add it here.
 | [`docs/USAGE.md`](docs/USAGE.md) | The desktop app step by step, output layout, opening in Resolve, troubleshooting and log messages |
 | [`docs/COMPRESSION.md`](docs/COMPRESSION.md) | Which compression mode to choose, file sizes, ratios, Resolve-only modes |
 | [`docs/CLI.md`](docs/CLI.md) | `rawconv-cli` flags, examples, exit codes |
+| [`docs/PRIVACY.md`](docs/PRIVACY.md) | What the app's statistics and the website record, and how to turn statistics off |
 
 # Examples
 

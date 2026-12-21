@@ -13,6 +13,7 @@ The rest of this file is for working on the code. The coding rules are in
 - [Layout](#layout)
 - [How a conversion works](#how-a-conversion-works)
 - [Compression internals](#compression-internals)
+- [Statistics](#statistics)
 - [Website](#website)
 - [Releasing](#releasing)
 
@@ -62,12 +63,14 @@ Open the pull request against `dev`. Before that:
 | `main.go` | Desktop app (Fyne): clip list, drag and drop, output folder, progress, log |
 | `preview.go` | The preview window: first frame, split between original and compressed, zoom |
 | `support.go`, `assets/` | The app's support strip and its animated logo |
+| `statistics.go` | Asking for consent and sending usage statistics |
 | `cmd/rawconv-cli` | Command-line converter |
 | `cmd/prrinfo` | Debug tool: ProRes RAW frame headers and the DNG colour tags derived from them |
 | `internal/convert` | The pipeline; `color.go` colour matrices and exposure, `exposure.go` exposure offsets per camera, `auto.go` measured white balance and exposure, `meta.go` camera metadata and `metadata.json`, `finished.go` skipping finished clips, `preview.go` and `render.go` the preview |
 | `internal/prr` | ProRes RAW frame header (`prrf` packet) parser |
 | `internal/dng` | CinemaDNG writer; `tiles.go` lossless and curve modes, `dct.go` the Resolve modes, `restore.go` a frame as a reader gets it back |
-| `internal/disk` | Free space of a folder's disk |
+| `internal/disk` | Free space of a folder's disk, and recognising a full one |
+| `internal/telemetry` | What usage statistics hold, and sending them to Umami |
 | `internal/ljpeg` | Lossless JPEG (T.81 SOF3) codec |
 | `internal/dctjpeg` | 12-bit DCT JPEG (T.81 SOF1) codec |
 | `internal/jpegbits` | What both JPEG codecs share: markers, Huffman tables, bit I/O |
@@ -158,6 +161,21 @@ CinemaDNG files Resolve is known to read: tiles half the frame wide and 304
 rows high, `BitsPerSample` 16, each tile one two-component JPEG of half its
 rows, so a JPEG row holds two CFA rows and every 8x8 block sees one CFA colour.
 macOS and Adobe show these frames black.
+
+## Statistics
+
+After each conversion the desktop app sends one `conversion` event to the
+project's Umami server, if the user agreed (`statistics.go`; the answer is kept
+in the `statistics` preference). `telemetry.Conversion` is the whole list of what
+is sent, and [docs/PRIVACY.md](docs/PRIVACY.md) promises it to users: change both
+together. Never add anything that identifies a person or their footage; error
+texts contain paths, so only the kind of error is sent.
+
+Events go to the same Umami website as the project site's visits
+(`defaultWebsite` in `internal/telemetry/telemetry.go`), under the hostname `app`:
+filter by it to see one without the other. Local builds, whose version ends in
+`dev`, neither ask nor send. The CLI sends nothing:
+it runs in scripts, where there is nobody to ask.
 
 ## Website
 

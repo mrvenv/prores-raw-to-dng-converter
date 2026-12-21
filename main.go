@@ -26,6 +26,7 @@ import (
 	"rawconv/internal/disk"
 	"rawconv/internal/dng"
 	"rawconv/internal/ffmpeg"
+	"rawconv/internal/telemetry"
 	"rawconv/internal/version"
 )
 
@@ -33,6 +34,7 @@ import (
 const (
 	prefCompression = "compression" // the chosen dng.Compression, as its String
 	prefOutDir      = "outDir"
+	prefStatistics  = "statistics" // statisticsOn, statisticsOff, or "" before the user has answered
 )
 
 // Window and widget sizes.
@@ -216,15 +218,23 @@ type ui struct {
 	// preview is the open preview window, or nil.
 	preview *previewWindow
 	stop    context.CancelFunc
+
+	// statistics sends usage events, if the user agreed (statistics.go);
+	// sending counts those on their way.
+	statistics     telemetry.Client
+	sending        sync.WaitGroup
+	statisticsItem *fyne.MenuItem
 }
 
 func main() {
 	a := app.NewWithID(appID)
-	u := &ui{app: a, win: a.NewWindow(fmt.Sprintf(windowTitleFormat, version.Version))}
+	u := &ui{app: a, win: a.NewWindow(fmt.Sprintf(windowTitleFormat, version.Version)), statistics: telemetry.New()}
 	u.build()
 	u.win.Resize(fyne.NewSize(windowWidth, windowHeight))
 	go u.detectFFmpeg()
+	a.Lifecycle().SetOnStarted(u.askStatistics)
 	u.win.ShowAndRun()
+	u.sending.Wait() // at most telemetry.SendTimeout
 }
 
 func (u *ui) build() {
@@ -338,6 +348,7 @@ func (u *ui) build() {
 		u.supportFooter(),
 	)
 	u.win.SetContent(container.NewPadded(container.NewBorder(top, bottom, nil, nil, listArea)))
+	u.addStatisticsMenu()
 
 	u.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
 		for _, uri := range uris {
@@ -786,6 +797,9 @@ func (u *ui) convertClip(ctx context.Context, c *clip, opt convert.Options, prog
 		progress(part)
 	}
 	res, err := convert.Convert(ctx, u.tools, c.path, opt)
+	if ctx.Err() == nil && !res.Skipped {
+		u.sendStatistics(telemetry.NewConversion(res, err, opt, time.Since(start)))
+	}
 	switch {
 	case err != nil && ctx.Err() != nil:
 		u.update(c, statusCancelled, part)

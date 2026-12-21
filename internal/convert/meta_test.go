@@ -88,6 +88,21 @@ func TestCameraInfoGH7(t *testing.T) {
 	}
 }
 
+func TestPublicModel(t *testing.T) {
+	for _, tc := range []struct{ key, value, want string }{
+		{"com.apple.proapps.modelname", "ILCE-1", "Sony ILCE-1"},
+		{"com.apple.proapps.cameraName", "Anna's camera", "Sony"},
+		{"com.apple.proapps.cameraName", "ILCE-7SM3", "Sony ILCE-7SM3"},
+	} {
+		c := cameraInfoFromProbe(ffmpeg.Probe{FormatTags: map[string]string{
+			"com.apple.proapps.manufacturer": "Sony", tc.key: tc.value,
+		}})
+		if got := c.PublicModel(); got != tc.want {
+			t.Errorf("%s %q: got %q, want %q", tc.key, tc.value, got, tc.want)
+		}
+	}
+}
+
 func TestSummaryShutter(t *testing.T) {
 	for exp, want := range map[float64]string{0.02: "shutter 1/50 s", 2: "shutter 2.0 s"} {
 		if got := (CameraInfo{ExposureTime: exp}).Summary(); !strings.Contains(got, want) {

@@ -5,6 +5,9 @@ installed yet, start with [Installation](INSTALLATION.md).
 
 ![The app window during a conversion](images/app.png)
 
+The first time you open it, the app may ask to send anonymous statistics. Nothing is
+sent unless you agree; [Privacy](PRIVACY.md) lists what that is.
+
 ## Convert
 
 1. **Add clips.** Drop `.mov` or `.mp4` files or whole folders onto the window,

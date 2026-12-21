@@ -83,8 +83,20 @@ type Options struct {
 	Log      func(string)
 }
 
-// Result summarises a finished conversion.
+// Errors that tell why a conversion failed, for errors.Is.
+var (
+	// ErrNotProResRAW: the clip has another codec.
+	ErrNotProResRAW = errors.New("not ProRes RAW")
+	// ErrDecode: the frame stream ended early.
+	ErrDecode = errors.New("decoding frame")
+)
+
+// Result summarises a conversion. After an error it holds what was known
+// by then.
 type Result struct {
+	// Probe and Camera describe the clip.
+	Probe  ffmpeg.Probe
+	Camera CameraInfo
 	OutDir string
 	Frames int
 	// Skipped: the output was already there, nothing was converted and
@@ -132,6 +144,8 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 	if err != nil {
 		return res, err
 	}
+	camera := cameraInfoFromProbe(probe)
+	res.Probe, res.Camera = probe, camera
 	if err := checkCodec(input, probe); err != nil {
 		return res, err
 	}
@@ -145,14 +159,14 @@ func Convert(ctx context.Context, src Source, input string, opt Options) (Result
 	if !opt.Force {
 		if n := FinishedFrames(input, probe, opt); n > 0 {
 			opt.logf("%s: already converted with these settings, skipped", filepath.Base(input))
-			return Result{OutDir: outDir, Frames: n, Skipped: true}, nil
+			res.OutDir, res.Frames, res.Skipped = outDir, n, true
+			return res, nil
 		}
 	}
 	if err := os.MkdirAll(outDir, outDirPerm); err != nil {
 		return res, fmt.Errorf("create output folder: %w", err)
 	}
 	res.OutDir = outDir
-	camera := cameraInfoFromProbe(probe)
 	if err := writeMetadata(outDir, input, probe, nil); err != nil {
 		return res, fmt.Errorf("write metadata: %w", err)
 	}
@@ -262,7 +276,7 @@ readLoop:
 		}
 		if _, err := io.ReadFull(dec, buf); err != nil {
 			free <- buf
-			decodeErr = fmt.Errorf("decoding frame %d: %w", idx, err)
+			decodeErr = fmt.Errorf("%w %d: %w", ErrDecode, idx, err)
 			fail(decodeErr)
 			break
 		}
